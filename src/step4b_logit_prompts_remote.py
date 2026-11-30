@@ -233,6 +233,34 @@ is labelled 'Administrative Unit of the State' in one row and 'Politician'
 in another for what reads as the same kind of source), not a prompt-
 wording gap -- left untouched per Maxime's own read of that analysis.
 
+2026-11-30 "retired employee" exclusion removed from Civil Servant --
+job21123168 had the model classify a former army officer (explicitly
+described in the summary as having left the service) testifying about
+his own past experience as Civil Servant rather than General Public, in
+violation of this definition's own exclusion clause at the time ("A
+retired or former state employee with no current state role does not
+qualify here"). Maxime's read, after seeing this and a second borderline
+case (an unnamed-but-well-informed SRC commentator) the same run: the
+model's instinct is right, not wrong -- a former employee testifying
+about their time inside IS a natural fit for exactly what this category
+is for (first-hand accounts from someone who was there), and there is no
+good reason a Civil Servant reading should expire the day someone
+retires. Removed the exclusion sentence entirely, on Maxime's explicit
+instruction to delete it WITHOUT replacing it with any alternative
+wording -- deliberately leaving this undecided for the model to resolve
+case-by-case rather than writing a new hardcoded rule, since the one real
+data point so far (Tuscher) suggests the model already reasons about this
+sensibly on its own. NOTE left for a future pass, not acted on now (out
+of scope of what Maxime asked this time): 'General Public''s own
+definition still explicitly lists "a formerly state-employed person
+(other than a former politician) with no current institutional role" as
+qualifying there -- these two categories' prompts are independent probes
+(see QUESTION_TEMPLATE), so this isn't a contradiction that breaks
+anything mechanically, but the two definitions now pull in different
+directions for the exact same kind of source (a former employee), which
+is worth revisiting together if a future run shows the model wavering
+between the two for this kind of row.
+
 scripts/step4b_source_category_logit.py picks this module instead of
 src/step4b_logit_prompts.py only when --backend litellm is used; every
 other backend (vllm/transformers) is completely unaffected, byte-for-byte,
@@ -347,8 +375,7 @@ CATEGORY_DEFINITION = {
         "opinion rather than an official position attributed to the institution "
         "itself -- not being personally named does not change this: what matters is "
         "that they speak for themselves about their own experience, not on the "
-        "institution's behalf. A retired or former state employee with no current "
-        "state role does not qualify here (see 'General Public')."
+        "institution's behalf."
     ),
     "General Public": (
         "The source is an ordinary individual speaking only for themselves -- "

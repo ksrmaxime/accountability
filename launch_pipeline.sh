@@ -71,11 +71,11 @@ case "$STEP" in
     ;;
   step4b)
     if [[ -n "$INPUT" ]]; then
-        JOB_ID=$(sbatch --parsable "${WORKDIR}/sbatch_step4b_array.sh" "$INPUT")
+        JOB_ID=$(sbatch --parsable "${WORKDIR}/sbatch_step4b_logit_array.sh" "$INPUT")
     else
-        JOB_ID=$(sbatch --parsable "${WORKDIR}/sbatch_step4b_array.sh")
+        JOB_ID=$(sbatch --parsable "${WORKDIR}/sbatch_step4b_logit_array.sh")
     fi
-    echo "Pipeline lancé depuis : step4b (source category)  (array job ${JOB_ID})"
+    echo "Pipeline lancé depuis : step4b (source category, logit)  (array job ${JOB_ID})"
     ;;
   step5)
     if [[ -n "$INPUT" ]]; then
