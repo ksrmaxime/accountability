@@ -261,6 +261,44 @@ directions for the exact same kind of source (a former employee), which
 is worth revisiting together if a future run shows the model wavering
 between the two for this kind of row.
 
+2026-11-30b "own institution vs. unrelated topic" test added to Civil
+Servant/General Public -- closes the open note left at the end of the
+entry above. While reviewing the batch 17-26 (row_id 801-1300) gold-vs-
+pipeline comparison together, Maxime noticed the pipeline was defaulting
+to Civil Servant for essentially any state employee giving a personal-
+sounding statement, regardless of whether the criticism had anything to
+do with their own job -- and that our own gold annotation had briefly
+made the same mistake in one row (an ex-director of the Contrôle fédéral
+des finances, row_id 899, criticizing armasuisse's F-35 procurement from
+insider knowledge of the CDF -- initially gold-coded General Public per
+this file's OLD "formerly state-employed -> General Public" rule, then
+corrected to Civil Servant by hand, which is what surfaced the
+contradiction this entry resolves). Maxime's diagnosis: the axis that
+actually matters was never "currently vs. formerly employed by the
+state" (what both definitions turned on until now, and which pulled in
+different directions for the same kind of source -- see the open note
+above) but whether the criticism is actually ABOUT the person's own
+institution/employment, experienced first-hand, or about something else
+entirely. A university professor (a state employee at a public
+university) giving an outside expert opinion on an unrelated minister's
+performance is General Public, not Civil Servant, by the same logic that
+correctly sends a former army officer testifying about his own service
+experience, or a former agency director critiquing that same agency from
+insider knowledge, to Civil Servant regardless of their current
+employment status. Both CATEGORY_DEFINITION entries rewritten around
+this single test: Civil Servant's "currently employed" framing dropped in
+favour of "is, or was, employed... ABOUT their own institution..."; the
+General Public clause for formerly state-employed persons rewritten to
+turn on topical connection instead of employment status, so the two
+definitions no longer contradict each other for a former employee. One
+CANONICAL_EXAMPLES entry updated per category (Civil Servant's postal-
+worker example replaced with a former-official/insider-knowledge example;
+General Public's aggregate "public opinion" example replaced with the
+professor case) to make the new test concrete for the model; the other
+example in each pair, and every other category's examples, are
+unchanged. Proposed and reviewed with Maxime before deployment, same as
+every other CATEGORY_DEFINITION change in this file's history.
+
 scripts/step4b_source_category_logit.py picks this module instead of
 src/step4b_logit_prompts.py only when --backend litellm is used; every
 other backend (vllm/transformers) is completely unaffected, byte-for-byte,
@@ -361,32 +399,50 @@ CATEGORY_DEFINITION = {
         "Group."
     ),
     "Civil Servant": (
-        "The source is an individual currently employed by the state -- an official, "
-        "auditor, diplomat, police officer, postal worker, etc. -- giving their own "
-        "personal account or opinion, with NO administrative unit's name attached to "
-        "the statement as its authority. The test against 'Administrative Unit of the "
-        "State' is exactly that: when the statement is backed by the name of the "
-        "office, department, or agency the person belongs to, it is Administrative "
-        "Unit of the State instead; when the person is just speaking for themselves, "
-        "with no institutional name invoked, it is Civil Servant. This also covers an "
-        "unnamed or anonymous individual identified only by where they currently work "
-        "(e.g. 'sources inside Fedpol say...', 'an employee who asked not to be "
-        "named...'), as long as they are reporting their own first-hand experience or "
-        "opinion rather than an official position attributed to the institution "
-        "itself -- not being personally named does not change this: what matters is "
-        "that they speak for themselves about their own experience, not on the "
-        "institution's behalf."
+        "The source is an individual who is, or was, employed by the state -- an "
+        "official, auditor, diplomat, police officer, postal worker, etc. -- giving a "
+        "personal, first-hand account specifically ABOUT their own institution, "
+        "employer, working conditions, or internal practices they experienced "
+        "directly -- not a general administrative/representational statement (see "
+        "'Administrative Unit of the State') and not commentary on a topic "
+        "unconnected to their own employment (see 'General Public'). The test "
+        "against 'Administrative Unit of the State' stays the same: when the "
+        "statement is backed by the name of the office, department, or agency the "
+        "person belongs to as its authority, it is Administrative Unit of the State "
+        "instead; when they are speaking just for themselves about what they "
+        "themselves experienced inside that institution, it is Civil Servant. What "
+        "makes this category distinct from 'General Public' is NOT current vs. "
+        "former employment -- a FORMER employee reflecting on their own former "
+        "institution from first-hand, insider knowledge still qualifies here, "
+        "exactly as a currently serving employee would -- but whether the criticism "
+        "is actually ABOUT that institution or employment itself (their own working "
+        "conditions, internal practices, how the place they worked or work is run). "
+        "A state employee -- current or former -- commenting on a topic that has "
+        "nothing to do with their own job or institution is NOT Civil Servant on "
+        "account of being a state employee; see 'General Public' for that case "
+        "instead. This also covers an unnamed or anonymous individual identified "
+        "only by where they currently or formerly work (e.g. 'sources inside Fedpol "
+        "say...', 'an employee who asked not to be named...'), as long as the "
+        "criticism concerns that same institution or employment, experienced "
+        "first-hand -- not being personally named does not change this."
     ),
     "General Public": (
         "The source is an ordinary individual speaking only for themselves -- "
-        "regardless of their profession or job title -- with no institution, "
-        "administration, party, or organized interest behind their statement: a "
-        "resident, a survey respondent, an independent expert, researcher, or "
-        "commentator with no organizational affiliation, or a formerly state-employed "
-        "person (other than a former politician) with no current institutional role. "
-        "Also covers an abstract or aggregate reference to ordinary people -- 'public "
-        "opinion', 'many citizens', a group of residents -- with no named organization "
-        "behind it."
+        "regardless of their profession, job title, or employment by the state -- on "
+        "a matter with no institution, administration, party, or organized interest "
+        "behind their statement: a resident, a survey respondent, or an independent "
+        "expert, researcher, or commentator giving their own professional judgment "
+        "on a topic UNCONNECTED to their own employer or institution -- e.g. a "
+        "university professor, himself a state employee, giving his own outside "
+        "expert opinion on a government minister's unrelated policy performance. "
+        "This also covers a current or formerly state-employed person (other than a "
+        "former politician, see 'Politician') when the criticism concerns a topic "
+        "other than their own institution or employment -- see 'Civil Servant' for "
+        "that SAME person criticizing their OWN institution or working conditions "
+        "instead, which turns on what the criticism is actually about, not on "
+        "employment status alone. Also covers an abstract or aggregate reference to "
+        "ordinary people -- 'public opinion', 'many citizens', a group of residents "
+        "-- with no named organization behind it."
     ),
     "Other": (
         "A prior analysis step already established that this criticism comes from "
@@ -437,15 +493,20 @@ CANONICAL_EXAMPLES = {
         "frustrated with outdated equipment -- speaking only for herself, with no job "
         "title or administrative unit attached to lend her statement any official "
         "weight.",
-        "A postal worker describes poor working conditions in his own words, as an "
-        "individual employee, not as someone making a statement on behalf of the postal "
-        "service.",
+        "A former senior official of a federal audit or oversight body, now retired, "
+        "criticizes -- based on his own first-hand insider knowledge of how it was "
+        "run -- an agency he used to head; the institution's name appears only to "
+        "identify where he used to work, not as the authority behind his statement, "
+        "so this is still Civil Servant, not Administrative Unit of the State.",
     ],
     "General Public": [
         "A local resident tells a journalist that construction noise near her home has "
         "made daily life unbearable.",
-        "The article says public opinion has turned against a policy, or that 'many "
-        "citizens' are unhappy, without pointing to any specific organized group.",
+        "A university professor, himself employed by a public university, gives his "
+        "own independent expert opinion that a government minister has been "
+        "insufficiently engaged on an unrelated foreign-policy file -- his "
+        "employment by a state institution has nothing to do with the subject of "
+        "his criticism, so this is General Public, not Civil Servant.",
     ],
     "Other": [
         "The article states that a company 'has faced mounting criticism in recent weeks' "
