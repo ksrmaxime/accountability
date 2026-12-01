@@ -3,7 +3,7 @@
 #SBATCH --partition=cpu
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=128G
-#SBATCH --time=12:00:00
+#SBATCH --time=24:00:00
 #SBATCH --output=logs/step2_%j.out
 #SBATCH --error=logs/step2_%j.err
 #SBATCH --mail-user=maxime.kaiser@unil.ch
@@ -76,5 +76,5 @@ if [[ ! -f "$STEP2_POINTER" ]]; then
     exit 1
 fi
 STEP2_FILE="$(cat "$STEP2_POINTER")"
-sbatch "${REPO_DIR}/sbatch_step3_array.sh" "${STEP2_FILE}"
-echo "[chain] → sbatch_step3_array.sh submitted (input: ${STEP2_FILE})"
+sbatch "${REPO_DIR}/sbatch_step3_remote_test.sh" "${STEP2_FILE}"
+echo "[chain] → sbatch_step3_remote_test.sh submitted (input: ${STEP2_FILE})"

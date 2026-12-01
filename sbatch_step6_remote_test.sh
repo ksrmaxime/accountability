@@ -3,7 +3,7 @@
 #SBATCH --partition=cpu
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
-#SBATCH --time=08:00:00
+#SBATCH --time=24:00:00
 #SBATCH --output=logs/step6_remote_test_%j.out
 #SBATCH --error=logs/step6_remote_test_%j.err
 #SBATCH --mail-user=maxime.kaiser@unil.ch
@@ -67,7 +67,7 @@ MODEL_PATH=${2:-"swiss-ai/Apertus-v1.5-70B"}
 BACKEND=litellm
 API_BASE=${API_BASE:-"https://litellm.dcsr.unil.ch/v1"}
 API_KEY_ENV=UNIL_LITELLM_API_KEY
-CONCURRENCY=${CONCURRENCY:-6}
+CONCURRENCY=${CONCURRENCY:-16}
 
 # Inference -- same meaning/defaults as sbatch_step6_array.sh's pass 1
 # (--batch_size is unused by the litellm backend but still required by the

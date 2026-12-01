@@ -3,7 +3,7 @@
 #SBATCH --partition=cpu
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
-#SBATCH --time=08:00:00
+#SBATCH --time=24:00:00
 #SBATCH --output=logs/step3_remote_test_%j.out
 #SBATCH --error=logs/step3_remote_test_%j.err
 #SBATCH --mail-user=maxime.kaiser@unil.ch
@@ -79,7 +79,7 @@ MODEL_PATH=${2:-"swiss-ai/Apertus-v1.5-70B"}
 BACKEND=litellm
 API_BASE=${API_BASE:-"https://litellm.dcsr.unil.ch/v1"}
 API_KEY_ENV=UNIL_LITELLM_API_KEY
-CONCURRENCY=${CONCURRENCY:-6}   # concurrent HTTP requests -- replaces --batch_size's role
+CONCURRENCY=${CONCURRENCY:-16}   # concurrent HTTP requests -- replaces --batch_size's role
                                  # for this backend. No rate-limit guidance was given by
                                  # UNIL/CSCS for this key as of 2026-11-18, so this errs
                                  # conservative; raise it (env var, e.g. CONCURRENCY=12
