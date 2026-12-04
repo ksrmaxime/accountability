@@ -77,7 +77,16 @@ CONCURRENCY=${CONCURRENCY:-16}
 # (--batch_size is unused by the litellm backend but still required by the
 # script's argparse, so it's passed through harmlessly).
 BATCH_SIZE=4
-MAX_NEW_TOKENS=140
+MAX_NEW_TOKENS=400  # 2026-12-04: releve de 140 a 400 -- 140 etait calibre pour les
+                    # justifications courtes ("1 phrase") du pipeline local 8B (voir
+                    # sbatch_step5_array.sh), mais le 70B distant ecrit des justifications
+                    # bien plus longues (mediane ~540 caracteres sur job21355730, jusqu'a
+                    # 826) : la generation etait tronquee AVANT que le modele n'atteigne sa
+                    # conclusion POLICY/ENTITY en derniere ligne, et _find_label() (voir
+                    # src/verify_utils.py) retombait alors sur un mot POLICY/ENTITY residuel
+                    # du raisonnement tronque -- parfois l'oppose de la conclusion que le
+                    # modele s'appretait a ecrire. Signale par Maxime en lisant les
+                    # justifications du CSV de desaccord step5 ; diagnostique et corrige ici.
 MAX_INPUT_TOKENS=16384
 TEMPERATURE=0.0
 
