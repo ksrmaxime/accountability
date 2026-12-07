@@ -408,12 +408,27 @@ def build_client(args):
     elif args.backend == "litellm":
         from src.client_remote import RemoteAPIClient, RemoteAPIConfig
 
+        # 2026-12-07: --disable_thinking (see each step script's own argparse
+        # help) turns into chat_template_kwargs={"enable_thinking": False} --
+        # the standard vLLM/Qwen3 switch some remote models (e.g.
+        # qwen3.8-flash-next) need to stop emitting an internal reasoning
+        # block before their answer, which otherwise breaks both chat_many
+        # (content=None once the token budget runs out mid-reasoning) and
+        # logprob_many (the single read token is the start of that reasoning,
+        # never the real answer) -- see src/client_remote.py's module
+        # docstring CAVEAT #3 and its 2026-12-07 changelog entry. getattr()
+        # with a False default so any caller that hasn't been given this new
+        # flag still behaves exactly as before.
+        chat_template_kwargs = (
+            {"enable_thinking": False} if getattr(args, "disable_thinking", False) else None
+        )
         return RemoteAPIClient(
             RemoteAPIConfig(
                 api_base=args.api_base,
                 model=args.model_path,
                 api_key_env=args.api_key_env,
                 concurrency=args.concurrency,
+                chat_template_kwargs=chat_template_kwargs,
             )
         )
     else:

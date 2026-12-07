@@ -49,6 +49,19 @@ set -eo pipefail
 # real GPU/local run -- the two are meant to be compared, not merged, until
 # you decide this backend is worth keeping.
 #
+# 2026-12-07 -- DISABLE_THINKING (env var, default 0) added: some remote
+# models (e.g. qwen3.8-flash-next) emit an internal reasoning/"thinking"
+# block before their real answer, which breaks both this step's generation
+# calls and, where it has one, its logit-probing pass (see
+# src/client_remote.py's module docstring CAVEAT #3 and its 2026-12-07
+# changelog entry, and scripts/check_remote_api_models.py). Set
+# DISABLE_THINKING=1 before `sbatch` (e.g. `DISABLE_THINKING=1 sbatch
+# sbatch_step3_remote_test.sh ... qwen3.8-flash-next`) to send chat_template_kwargs=
+# {"enable_thinking": false} with every request. Apertus doesn't need
+# this -- leave it at 0 (the default) for that model. Propagates
+# automatically to every chained step below, same as CONCURRENCY already
+# does.
+#
 # Usage:
 #   sbatch sbatch_step3_remote_test.sh [<input>] [<model>]
 #
@@ -84,6 +97,7 @@ CONCURRENCY=${CONCURRENCY:-16}   # concurrent HTTP requests -- replaces --batch_
                                  # UNIL/CSCS for this key as of 2026-11-18, so this errs
                                  # conservative; raise it (env var, e.g. CONCURRENCY=12
                                  # sbatch ...) once you've confirmed the service can take more.
+DISABLE_THINKING=${DISABLE_THINKING:-0}  # see header comment above
 
 # Inference -- same meaning/defaults as sbatch_step3_array.sh's pass 1
 # (--batch_size is unused by the litellm backend but still required by the
@@ -150,7 +164,7 @@ echo "=== RUN CONFIG (remote/litellm, CPU-only) ==="
 echo "HOST=$(hostname) PARTITION=${SLURM_JOB_PARTITION:-<unset>} JOB_ID=${SLURM_JOB_ID:-<unset>}"
 echo "DATE=$(date -Is)"
 echo "INPUT=${INPUT} | OUTPUT_BASE=${OUTPUT_BASE} | TEXT_COL=${TEXT_COL} | N_ROWS=${N_ROWS}"
-echo "BACKEND=${BACKEND} | MODEL_PATH=${MODEL_PATH} | API_BASE=${API_BASE} | CONCURRENCY=${CONCURRENCY}"
+echo "BACKEND=${BACKEND} | MODEL_PATH=${MODEL_PATH} | API_BASE=${API_BASE} | CONCURRENCY=${CONCURRENCY} | DISABLE_THINKING=${DISABLE_THINKING}"
 echo "BATCH=${BATCH_SIZE} | MAX_NEW_TOKENS=${MAX_NEW_TOKENS} | MAX_INPUT_TOKENS=${MAX_INPUT_TOKENS} | TEMP=${TEMPERATURE}"
 echo "VERIFY_BATCH=${VERIFY_BATCH_SIZE} | VERIFY_MAX_NEW_TOKENS=${VERIFY_MAX_NEW_TOKENS} | VERIFY_MAX_INPUT_TOKENS=${VERIFY_MAX_INPUT_TOKENS} | VERIFY_TEMP=${VERIFY_TEMPERATURE}"
 echo "DRAFT_MAX_RETRIES=${DRAFT_MAX_RETRIES} | RETRY_TEMPERATURE=${RETRY_TEMPERATURE}"
@@ -169,6 +183,11 @@ fi
 VALIDATION_THRESHOLD_NO_TO_YES_FLAG=()
 if [[ -n "${VALIDATION_THRESHOLD_NO_TO_YES}" ]]; then
     VALIDATION_THRESHOLD_NO_TO_YES_FLAG=(--validation_threshold_no_to_yes "${VALIDATION_THRESHOLD_NO_TO_YES}")
+fi
+
+DISABLE_THINKING_FLAG=()
+if [[ "${DISABLE_THINKING}" == "1" ]]; then
+    DISABLE_THINKING_FLAG=(--disable_thinking)
 fi
 
 python scripts/step3_criticism_detection.py \
@@ -200,7 +219,8 @@ python scripts/step3_criticism_detection.py \
   --task_id 0 \
   --num_tasks 1 \
   "${SKIP_VALIDATION_FLAG[@]}" \
-  "${VALIDATION_THRESHOLD_NO_TO_YES_FLAG[@]}"
+  "${VALIDATION_THRESHOLD_NO_TO_YES_FLAG[@]}" \
+  "${DISABLE_THINKING_FLAG[@]}"
 
 echo "Job finished."
 

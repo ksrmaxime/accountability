@@ -125,6 +125,31 @@ via src/client.build_client() (see that function's call sites). None of
 this affects the pipeline's actual results in any way -- it is pure
 observability, kept entirely separate from chat_many/logprob_many's
 return values.
+
+2026-12-07 -- RemoteAPIConfig.chat_template_kwargs added, plus an
+AttributeError fix in chat_many's exception handling. Context: UNIL asked
+Maxime to test this pipeline against three more models through the same
+proxy (qwen3.8-flash-next, qwen4-35b-a3b, gemma-4-26b-a4b). A standalone
+diagnostic (scripts/check_remote_api_models.py) showed qwen3.8-flash-next
+is a "thinking" model exactly as CAVEAT #3 above warned about: with no
+override, chat_many got content=None (budget exhausted mid-reasoning) and
+logprob_many's single read token was the start of its reasoning, never
+its answer -- both broken, as predicted. Sending
+chat_template_kwargs={"enable_thinking": False} (the standard vLLM/Qwen3
+switch, a raw top-level JSON field litellm passes through unchanged) made
+BOTH mechanisms work cleanly: real content, and a direct A/B first token
+for logprob_many. gemma-4-26b-a4b needed no override at all (not a
+thinking model). qwen4-35b-a3b returned 403 Forbidden on every attempt,
+with or without the override -- an access/permissions issue on UNIL's
+side, unrelated to this client. Also folded in here: chat_many's
+exception tuple now also catches AttributeError (previously only
+KeyError/IndexError/TypeError), so a None content -- the same thinking-
+model symptom, should it recur on some other model/config combination --
+surfaces this module's own clear RuntimeError instead of a raw traceback.
+Neither change alters behavior for any existing caller: chat_template_kwargs
+defaults to None (no field sent, byte-identical request), and the extra
+caught exception type only changes which error is raised, never whether
+one is raised at all.
 """
 from __future__ import annotations
 
@@ -147,6 +172,23 @@ class RemoteAPIConfig:
     api_base: str                       # e.g. "https://litellm.dcsr.unil.ch/v1"
     model: str                          # e.g. "swiss-ai/Apertus-v1.5-70B"
     api_key_env: str = "UNIL_LITELLM_API_KEY"
+    chat_template_kwargs: dict | None = None
+                                         # 2026-12-07 -- raw top-level JSON field, merged
+                                         # into every chat_many/logprob_many request when
+                                         # set, e.g. {"enable_thinking": False}. This is the
+                                         # standard vLLM/Qwen3 switch to turn off a model's
+                                         # internal reasoning/"thinking" block -- not an
+                                         # OpenAI-spec parameter, but litellm passes unknown
+                                         # top-level JSON keys straight through to the
+                                         # backend. Confirmed necessary AND sufficient for
+                                         # qwen3.8-flash-next (both chat_many's generation
+                                         # and logprob_many's single-token read were broken
+                                         # without it, fixed with it -- see
+                                         # scripts/check_remote_api_models.py's 2026-12-07
+                                         # run and this module's docstring CAVEAT #3 /
+                                         # changelog below). None (default) sends no such
+                                         # field -- byte-identical to every request this
+                                         # client made before.
     concurrency: int = 6                # see module docstring -- no rate-limit
                                          # guidance was given for this key as of
                                          # 2026-11-18, so this errs conservative.
@@ -226,10 +268,21 @@ class RemoteAPIClient:
                 "temperature": float(temperature),
                 "max_tokens": int(max_new_tokens),
             }
+            if self.cfg.chat_template_kwargs:
+                payload["chat_template_kwargs"] = self.cfg.chat_template_kwargs
             resp = self._post_with_retry(payload, kind="chat")
             try:
                 return resp["choices"][0]["message"]["content"].strip()
-            except (KeyError, IndexError, TypeError) as exc:
+            except (KeyError, IndexError, TypeError, AttributeError) as exc:
+                # AttributeError added 2026-12-07: a "thinking" model whose token
+                # budget runs out before it reaches its final answer returns
+                # content=None (the reasoning itself lands in a separate
+                # "reasoning_content" field this client never reads) -- .strip()
+                # on None raised a raw, confusing AttributeError here instead of
+                # this clear RuntimeError. Diagnosed on qwen3.8-flash-next via
+                # scripts/check_remote_api.py --probe_thinking; see
+                # chat_template_kwargs above for the actual fix (disable
+                # thinking mode) -- this is just a clearer error, not a cure.
                 raise RuntimeError(f"Unexpected chat completion response shape: {resp!r}") from exc
 
         with ThreadPoolExecutor(max_workers=self.cfg.concurrency) as pool:
@@ -269,6 +322,8 @@ class RemoteAPIClient:
                 "logprobs": True,
                 "top_logprobs": self.cfg.top_logprobs,
             }
+            if self.cfg.chat_template_kwargs:
+                payload["chat_template_kwargs"] = self.cfg.chat_template_kwargs
             resp = self._post_with_retry(payload, kind="logprob")
             return self._extract_candidate_logprobs(resp, candidate_letters)
 

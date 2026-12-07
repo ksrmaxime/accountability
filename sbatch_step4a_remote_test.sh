@@ -68,6 +68,19 @@ set -eo pipefail
 # ...` line), just without the array/merge indirection since this is
 # already a single job producing a single output file.
 #
+# 2026-12-07 -- DISABLE_THINKING (env var, default 0) added: some remote
+# models (e.g. qwen3.8-flash-next) emit an internal reasoning/"thinking"
+# block before their real answer, which breaks both this step's generation
+# calls and, where it has one, its logit-probing pass (see
+# src/client_remote.py's module docstring CAVEAT #3 and its 2026-12-07
+# changelog entry, and scripts/check_remote_api_models.py). Set
+# DISABLE_THINKING=1 before `sbatch` (e.g. `DISABLE_THINKING=1 sbatch
+# sbatch_step4a_remote_test.sh ... qwen3.8-flash-next`) to send chat_template_kwargs=
+# {"enable_thinking": false} with every request. Apertus doesn't need
+# this -- leave it at 0 (the default) for that model. Propagates
+# automatically to every chained step below, same as CONCURRENCY already
+# does.
+#
 # Usage:
 #   sbatch sbatch_step4a_remote_test.sh [<input>] [<model>]
 #
@@ -94,6 +107,7 @@ BACKEND=litellm
 API_BASE=${API_BASE:-"https://litellm.dcsr.unil.ch/v1"}
 API_KEY_ENV=UNIL_LITELLM_API_KEY
 CONCURRENCY=${CONCURRENCY:-16}
+DISABLE_THINKING=${DISABLE_THINKING:-0}  # see header comment above
 
 # Inference: pass 1 (draft) -- same meaning/defaults as
 # sbatch_step4a_array.sh's pass 1 (--batch_size is unused by the litellm
@@ -164,7 +178,7 @@ echo "=== RUN CONFIG (remote/litellm, CPU-only) ==="
 echo "HOST=$(hostname) PARTITION=${SLURM_JOB_PARTITION:-<unset>} JOB_ID=${SLURM_JOB_ID:-<unset>}"
 echo "DATE=$(date -Is)"
 echo "INPUT=${INPUT} | OUTPUT_BASE=${OUTPUT_BASE} | TEXT_COL=${TEXT_COL} | N_ROWS=${N_ROWS}"
-echo "BACKEND=${BACKEND} | MODEL_PATH=${MODEL_PATH} | API_BASE=${API_BASE} | CONCURRENCY=${CONCURRENCY}"
+echo "BACKEND=${BACKEND} | MODEL_PATH=${MODEL_PATH} | API_BASE=${API_BASE} | CONCURRENCY=${CONCURRENCY} | DISABLE_THINKING=${DISABLE_THINKING}"
 echo "BATCH=${BATCH_SIZE} | MAX_NEW_TOKENS=${MAX_NEW_TOKENS} | MAX_INPUT_TOKENS=${MAX_INPUT_TOKENS} | TEMP=${TEMPERATURE}"
 echo "DRAFT_MAX_RETRIES=${DRAFT_MAX_RETRIES} | RETRY_TEMPERATURE=${RETRY_TEMPERATURE}"
 echo "PASS1_COHERENCE_CANDIDATE_LETTERS=${PASS1_COHERENCE_CANDIDATE_LETTERS} | PASS1_COHERENCE_BATCH_SIZE=${PASS1_COHERENCE_BATCH_SIZE} | PASS1_COHERENCE_CHECKPOINT_EVERY=${PASS1_COHERENCE_CHECKPOINT_EVERY} | PASS1_COHERENCE_THRESHOLD=${PASS1_COHERENCE_THRESHOLD} | PASS1_COHERENCE_MARGIN=${PASS1_COHERENCE_MARGIN} | SKIP_PASS1_COHERENCE=${SKIP_PASS1_COHERENCE}"
@@ -184,6 +198,11 @@ fi
 SKIP_COHERENCE_FLAG=()
 if [[ "${SKIP_COHERENCE}" == "1" ]]; then
     SKIP_COHERENCE_FLAG=(--skip_coherence)
+fi
+
+DISABLE_THINKING_FLAG=()
+if [[ "${DISABLE_THINKING}" == "1" ]]; then
+    DISABLE_THINKING_FLAG=(--disable_thinking)
 fi
 
 python scripts/step4a_source_attribution.py \
@@ -220,7 +239,8 @@ python scripts/step4a_source_attribution.py \
   --num_tasks 1 \
   "${SKIP_PASS1_COHERENCE_FLAG[@]}" \
   "${SKIP_PASS2_FLAG[@]}" \
-  "${SKIP_COHERENCE_FLAG[@]}"
+  "${SKIP_COHERENCE_FLAG[@]}" \
+  "${DISABLE_THINKING_FLAG[@]}"
 
 echo "Job finished."
 

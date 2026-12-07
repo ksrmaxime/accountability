@@ -63,6 +63,19 @@ set -eo pipefail
 # that string is consumed as $1 (INPUT), silently replacing the real input
 # path and causing the python script to fail trying to read it as a file.
 #
+# 2026-12-07 -- DISABLE_THINKING (env var, default 0) added: some remote
+# models (e.g. qwen3.8-flash-next) emit an internal reasoning/"thinking"
+# block before their real answer, which breaks both this step's generation
+# calls and, where it has one, its logit-probing pass (see
+# src/client_remote.py's module docstring CAVEAT #3 and its 2026-12-07
+# changelog entry, and scripts/check_remote_api_models.py). Set
+# DISABLE_THINKING=1 before `sbatch` (e.g. `DISABLE_THINKING=1 sbatch
+# sbatch_step4b_logit_remote_test.sh ... qwen3.8-flash-next`) to send chat_template_kwargs=
+# {"enable_thinking": false} with every request. Apertus doesn't need
+# this -- leave it at 0 (the default) for that model. Propagates
+# automatically to every chained step below, same as CONCURRENCY already
+# does.
+#
 # Usage:
 #   sbatch sbatch_step4b_logit_remote_test.sh [<input>] [<model>]
 #
@@ -88,6 +101,7 @@ BACKEND=litellm
 API_BASE=${API_BASE:-"https://litellm.dcsr.unil.ch/v1"}
 API_KEY_ENV=UNIL_LITELLM_API_KEY
 CONCURRENCY=${CONCURRENCY:-16}
+DISABLE_THINKING=${DISABLE_THINKING:-0}  # see header comment above
 
 # Pre-pass "summarize" -- plain generation, same meaning/defaults as
 # sbatch_step4b_logit_array.sh (--summary_batch_size is unused by the
@@ -145,7 +159,7 @@ echo "=== RUN CONFIG (remote/litellm, CPU-only) ==="
 echo "HOST=$(hostname) PARTITION=${SLURM_JOB_PARTITION:-<unset>} JOB_ID=${SLURM_JOB_ID:-<unset>}"
 echo "DATE=$(date -Is)"
 echo "INPUT=${INPUT} | OUTPUT_BASE=${OUTPUT_BASE} | TEXT_COL=${TEXT_COL} | N_ROWS=${N_ROWS}"
-echo "BACKEND=${BACKEND} | MODEL_PATH=${MODEL_PATH} | API_BASE=${API_BASE} | CONCURRENCY=${CONCURRENCY}"
+echo "BACKEND=${BACKEND} | MODEL_PATH=${MODEL_PATH} | API_BASE=${API_BASE} | CONCURRENCY=${CONCURRENCY} | DISABLE_THINKING=${DISABLE_THINKING}"
 echo "SUMMARY_BATCH_SIZE=${SUMMARY_BATCH_SIZE} | SUMMARY_TEMPERATURE=${SUMMARY_TEMPERATURE} | SUMMARY_MAX_NEW_TOKENS=${SUMMARY_MAX_NEW_TOKENS} | SUMMARY_CHECKPOINT_EVERY=${SUMMARY_CHECKPOINT_EVERY}"
 echo "BATCH_SIZE=${BATCH_SIZE} | MAX_INPUT_TOKENS=${MAX_INPUT_TOKENS} | CANDIDATE_LETTERS=${CANDIDATE_LETTERS}"
 echo "VALIDATION_BATCH_SIZE=${VALIDATION_BATCH_SIZE} | VALIDATION_CHECKPOINT_EVERY=${VALIDATION_CHECKPOINT_EVERY} | SKIP_VALIDATION=${SKIP_VALIDATION}"
@@ -154,6 +168,11 @@ echo "DISAMBIGUATION_MARGIN_THRESHOLD=${DISAMBIGUATION_MARGIN_THRESHOLD} | DISAM
 SKIP_VALIDATION_FLAG=()
 if [[ "${SKIP_VALIDATION}" == "1" ]]; then
     SKIP_VALIDATION_FLAG=(--skip_validation)
+fi
+
+DISABLE_THINKING_FLAG=()
+if [[ "${DISABLE_THINKING}" == "1" ]]; then
+    DISABLE_THINKING_FLAG=(--disable_thinking)
 fi
 
 python scripts/step4b_source_category_logit.py \
@@ -181,7 +200,8 @@ python scripts/step4b_source_category_logit.py \
   --disambiguation_checkpoint_every  "$DISAMBIGUATION_CHECKPOINT_EVERY" \
   --task_id 0 \
   --num_tasks 1 \
-  "${SKIP_VALIDATION_FLAG[@]}"
+  "${SKIP_VALIDATION_FLAG[@]}" \
+  "${DISABLE_THINKING_FLAG[@]}"
 
 echo "Job finished."
 

@@ -178,6 +178,15 @@ def main() -> int:
     ap.add_argument("--api_key_env", default="UNIL_LITELLM_API_KEY",
                     help="Name of the env var holding the API key (--backend litellm only). "
                          "Never hardcode the key itself -- export it before launching.")
+    ap.add_argument("--disable_thinking", action="store_true",
+                    help="--backend litellm only: send chat_template_kwargs="
+                         "{'enable_thinking': false} with every request, to turn off a "
+                         "model's internal reasoning/\"thinking\" block (the standard "
+                         "vLLM/Qwen3 switch). Needed for qwen3.8-flash-next -- without it, "
+                         "both plain generation and logit-probing read that model's "
+                         "reasoning instead of its real answer. See "
+                         "src/client_remote.py's module docstring CAVEAT #3 and its "
+                         "2026-12-07 changelog entry.")
     ap.add_argument("--concurrency", type=int, default=6,
                     help="Concurrent HTTP requests (--backend litellm only) -- replaces "
                          "--batch_size's role as the parallelism knob for this backend, since "
