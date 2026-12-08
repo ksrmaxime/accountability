@@ -40,9 +40,10 @@ set -eo pipefail
 # data/output/step6/, so this never collides with or gets confused for a
 # real GPU/local run.
 #
-# This is the LAST stage of the chained remote pipeline -- no further
-# auto-chain after this one, same as the classic pipeline's
-# sbatch_merge_step6.sh.
+# 2026-12-08 -- no longer the last stage: auto-chains into the new
+# sbatch_step7_remote_test.sh (response strategy typology, runs only on
+# admin_response == "YES" rows) -- see that script and
+# src/step7_prompts_remote.py for the new step itself.
 #
 # 2026-12-07 -- DISABLE_THINKING (env var, default 0) added: some remote
 # models (e.g. qwen3.8-flash-next) emit an internal reasoning/"thinking"
@@ -153,8 +154,20 @@ python scripts/step6_admin_response.py \
   "${DISABLE_THINKING_FLAG[@]}"
 
 echo "Job finished."
-echo ""
-echo "[pipeline] step6 (admin response) is the last automated stage of the"
-echo "[pipeline] remote/litellm chain -- same as the classic GPU pipeline."
-echo "[pipeline] Final dataset for analysis: ${OUTPUT_BASE}_task0_job${SLURM_JOB_ID}.parquet"
-echo "[pipeline] Further analysis is done externally in Stata -- nothing more to chain."
+
+# -- Auto-chain -----------------------------------------------------------------
+# 2026-12-08: step7 (response strategy typology) runs only on this run's own
+# admin_response == "YES" rows -- same single-job-to-single-job handoff
+# pattern as step3 -> step4a (this script's own output IS already the one
+# file step7 needs, since --task_id 0 --num_tasks 1 means there is no array
+# to merge).
+OUTPUT_PARQUET="${OUTPUT_BASE}_task0_job${SLURM_JOB_ID}.parquet"
+if [[ -f "$OUTPUT_PARQUET" ]]; then
+    sbatch "${WORKDIR}/sbatch_step7_remote_test.sh" "${OUTPUT_PARQUET}" "${MODEL_PATH}"
+    echo "[chain] -> sbatch_step7_remote_test.sh submitted (input: ${OUTPUT_PARQUET})"
+else
+    echo "[chain] WARNING: expected output ${OUTPUT_PARQUET} not found -- NOT chaining to"
+    echo "[chain] sbatch_step7_remote_test.sh. Check the log above for errors and, if the run"
+    echo "[chain] actually succeeded under a different path, chain manually:"
+    echo "[chain]   sbatch sbatch_step7_remote_test.sh <path> ${MODEL_PATH}"
+fi
