@@ -92,11 +92,13 @@ MODEL_PATH=${2:-"swiss-ai/Apertus-v1.5-70B"}
 BACKEND=litellm
 API_BASE=${API_BASE:-"https://litellm.dcsr.unil.ch/v1"}
 API_KEY_ENV=UNIL_LITELLM_API_KEY
-CONCURRENCY=${CONCURRENCY:-16}   # concurrent HTTP requests -- replaces --batch_size's role
-                                 # for this backend. No rate-limit guidance was given by
-                                 # UNIL/CSCS for this key as of 2026-11-18, so this errs
-                                 # conservative; raise it (env var, e.g. CONCURRENCY=12
-                                 # sbatch ...) once you've confirmed the service can take more.
+CONCURRENCY=${CONCURRENCY:-4}    # concurrent HTTP requests -- replaces --batch_size's role
+                                 # for this backend. 2026-12-08 -- lowered from 16 to 4:
+                                 # direct feedback from the UNIL contact ("peut-etre que 16
+                                 # c'est un peu agressif pour cette infrastructure, je
+                                 # tenterais 4"). This is now per-session concurrency -- see
+                                 # sbatch_step3_remote_array.sh for the separate "how many
+                                 # sessions in parallel" (array throttle) axis.
 DISABLE_THINKING=${DISABLE_THINKING:-0}  # see header comment above
 
 # Inference -- same meaning/defaults as sbatch_step3_array.sh's pass 1

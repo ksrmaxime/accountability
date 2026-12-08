@@ -150,6 +150,19 @@ Neither change alters behavior for any existing caller: chat_template_kwargs
 defaults to None (no field sent, byte-identical request), and the extra
 caught exception type only changes which error is raised, never whether
 one is raised at all.
+
+2026-12-08 -- requests.Session()'s connection pool (HTTPAdapter) is now
+sized to max(cfg.concurrency, 10) instead of requests' own default of 10.
+Found while Maxime asked whether a full-scale run (31k+ rows, one year of
+data) could safely push --concurrency well above 16 to find the REMOTE
+SERVER's real ceiling rather than being limited client-side: a plain
+requests.Session() caps concurrent connections per host at 10 regardless
+of --concurrency/ThreadPoolExecutor size, so any concurrency above 10 was
+already silently bottlenecked by this, not by the server -- and raising
+concurrency further would have looked like "the server is the limit" when
+it could just as easily have been this. Fixed by mounting an HTTPAdapter
+with pool_connections/pool_maxsize set to the real concurrency. No effect
+below concurrency=10 (unchanged from requests' own default there).
 """
 from __future__ import annotations
 
@@ -235,6 +248,21 @@ class RemoteAPIClient:
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         })
+        # 2026-12-08 -- requests.Session()'s default HTTPAdapter caps the
+        # underlying connection pool at pool_maxsize=10 PER HOST, regardless
+        # of this client's own --concurrency/ThreadPoolExecutor size. Below
+        # concurrency=10 this never mattered; at concurrency=16 (the
+        # pre-2026-12-08 default) it was already a silent, self-imposed
+        # ceiling, and it would have actively hidden the server's own real
+        # capacity on any attempt to push concurrency higher -- exactly the
+        # "is it the server or is it us under-using it" question Maxime
+        # raised. Sized to cfg.concurrency (floor of 10, requests' own
+        # default) so the pool never artificially throttles below whatever
+        # parallelism was actually asked for.
+        _pool_size = max(cfg.concurrency, 10)
+        _adapter = requests.adapters.HTTPAdapter(pool_connections=_pool_size, pool_maxsize=_pool_size)
+        self._session.mount("https://", _adapter)
+        self._session.mount("http://", _adapter)
         self._url = cfg.api_base.rstrip("/") + "/chat/completions"
 
         # --- Usage telemetry (see module docstring) ---

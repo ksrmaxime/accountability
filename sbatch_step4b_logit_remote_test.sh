@@ -100,7 +100,7 @@ MODEL_PATH=${2:-"swiss-ai/Apertus-v1.5-70B"}
 BACKEND=litellm
 API_BASE=${API_BASE:-"https://litellm.dcsr.unil.ch/v1"}
 API_KEY_ENV=UNIL_LITELLM_API_KEY
-CONCURRENCY=${CONCURRENCY:-16}
+CONCURRENCY=${CONCURRENCY:-4}  # 2026-12-08: lowered from 16 to 4 per UNIL's direct feedback (see sbatch_step3_remote_test.sh's comment for the full context)
 DISABLE_THINKING=${DISABLE_THINKING:-0}  # see header comment above
 
 # Pre-pass "summarize" -- plain generation, same meaning/defaults as
