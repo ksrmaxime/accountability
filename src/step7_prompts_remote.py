@@ -40,6 +40,30 @@ without evidence it is needed. A per-category logit-based validation pass
 could be bolted on later (same two-pass pattern as step 3/4a) if a real
 error review of this step's first production run shows specific categories
 need it -- not before.
+
+2026-12-08 (v2 taxonomy, before the first real run): Maxime revised the
+typology from 7 to 9 categories, organised into 3 groups that are
+EXPLANATORY ONLY (never classified themselves -- only the 9 leaf categories
+get a YES/NO line):
+  Defensive strategies   -- DENIAL, JUSTIFICATION, MINIMIZATION (unchanged
+                             concepts, refined definitions/examples)
+  Deflective strategies  -- RESPONSIBILITY_DEFLECTION (unchanged);
+                             COUNTERATTACK (NEW -- challenging the critic's
+                             credibility/motives instead of addressing the
+                             substance); RESPONSE_DEFERRAL (replaces
+                             PROCEDURAL_RESPONSE -- broadened beyond
+                             administrative/judicial procedure to any
+                             explicit postponement/decline to take a
+                             substantive position)
+  Accommodative strategies -- ACKNOWLEDGMENT (refined: now explicitly
+                             "without necessarily accepting responsibility",
+                             to distinguish it from the new category below);
+                             ACCEPTANCE_OF_RESPONSIBILITY (NEW -- explicitly
+                             owning fault/error, not just recognising a
+                             problem exists); CORRECTIVE_ACTION (unchanged)
+CATEGORIES below is the single source of truth for both the prompt's
+checklist and scripts/step7_response_strategy.py's parser -- nothing else
+needed updating for this revision.
 """
 from __future__ import annotations
 import pandas as pd
@@ -57,11 +81,13 @@ already decided), but what response STRATEGY it uses.\
 CATEGORIES = [
     "DENIAL",
     "JUSTIFICATION",
-    "RESPONSIBILITY_DEFLECTION",
     "MINIMIZATION",
+    "RESPONSIBILITY_DEFLECTION",
+    "COUNTERATTACK",
+    "RESPONSE_DEFERRAL",
     "ACKNOWLEDGMENT",
+    "ACCEPTANCE_OF_RESPONSIBILITY",
     "CORRECTIVE_ACTION",
-    "PROCEDURAL_RESPONSE",
 ]
 
 USER_TEMPLATE = """\
@@ -73,63 +99,97 @@ ARTICLE:
 {article_text}
 
 Your task is to classify the response STRATEGY "{keyword}" uses, according to \
-the 7 categories below. Several categories can apply at the same time to the \
-same response -- read all 7 definitions before answering, and check each one \
-independently against the response.
+the 9 categories below (grouped into 3 families purely to help you reason -- \
+you only ever answer per CATEGORY, never per family). Several categories can \
+apply at the same time to the same response -- read all 9 definitions before \
+answering, and check each one independently against the response.
 
-1. DENIAL -- "{keyword}" disputes the truth, validity, or legitimacy of the \
-criticism itself, treating the reproach as unfounded.
-Example: a minister categorically rejects accusations that he personally \
-delayed a trade agreement, calling them false.
+== Defensive strategies (family, not itself a category) ==
 
-2. JUSTIFICATION -- "{keyword}" does not necessarily deny the facts, but \
-defends the relevance, legitimacy, or rationality of its decision or action, \
-explaining why it was the right thing to do.
-Example: an agency defends a contested decision by explaining it rests on \
-feasibility considerations rather than political or economic motives.
+1. DENIAL -- "{keyword}" explicitly rejects or disputes the factual accuracy \
+of the criticism, claiming that the criticised event, behaviour, or failure \
+did not occur or is based on incorrect information.
+Example: the minister rejects allegations that they deliberately delayed \
+international negotiations, stating that these accusations are false.
 
-3. RESPONSIBILITY_DEFLECTION -- "{keyword}" attributes all or part of the \
-responsibility for the problem to other actors, institutional constraints, \
-or external circumstances.
-Example: an agency blames project delays on its suppliers, a pandemic, and \
-an unrelated international conflict.
+2. JUSTIFICATION -- "{keyword}" defends the appropriateness, legitimacy, \
+necessity, or legality of the criticised action or decision, providing \
+arguments explaining why its conduct was reasonable or warranted under the \
+circumstances.
+Example: the agency justifies awarding a contract without a competitive \
+tender on the grounds of technical compatibility with existing infrastructure.
 
-4. MINIMIZATION -- "{keyword}" does not necessarily dispute that a problem \
-exists, but seeks to reduce its perceived seriousness, scale, or consequences.
-Example: a minister describes serious difficulties in several IT projects as \
-not being so dramatic after all.
+3. MINIMIZATION -- "{keyword}" downplays the severity, magnitude, frequency, \
+or consequences of the criticised issue, presenting it as less significant or \
+damaging than suggested by the criticism.
+Example: the agency emphasizes that the controversial administrative \
+practice was used in less than one percent of cases.
 
-5. ACKNOWLEDGMENT -- "{keyword}" explicitly recognises the existence of a \
-problem, shortcoming, or mistake, without necessarily announcing a concrete \
-solution.
-Example: a minister acknowledges that the challenges facing her department \
-are significant and that the situation is not satisfactory.
+== Deflective strategies (family, not itself a category) ==
 
-6. CORRECTIVE_ACTION -- "{keyword}" announces, promises, or presents concrete \
-measures intended to resolve the problem behind the criticism.
-Example: following controversy over recording people's skin colour, an \
-agency announces a formal consultation to revise its internal directive.
+4. RESPONSIBILITY_DEFLECTION -- "{keyword}" attributes responsibility for the \
+criticised issue, partially or entirely, to other actors, previous decisions, \
+institutional constraints, or external circumstances beyond its control.
+Example: the agency attributes procurement delays to external suppliers and \
+international geopolitical developments.
 
-7. PROCEDURAL_RESPONSE -- "{keyword}" responds to the request without really \
-taking a position on the substance of the criticism, instead referring to an \
-administrative or judicial procedure, or to a decision still pending.
-Example: an office confirms it is aware of a legal appeal but declines to \
-comment publicly while the procedure is ongoing.
+5. COUNTERATTACK -- "{keyword}" challenges the credibility, competence, \
+integrity, impartiality, or motives of the actor responsible for the \
+criticism, redirecting attention toward the critic rather than the \
+criticised issue itself.
+Example: the agency questions the reliability of an oversight body's \
+assessment by highlighting inconsistencies with its previous reports.
+
+6. RESPONSE_DEFERRAL -- "{keyword}" explicitly postpones, withholds, or \
+declines to provide a substantive position on the criticism, potentially \
+invoking ongoing proceedings, pending investigations, or insufficient \
+information.
+Example: the department declines to comment on the allegations until the \
+ongoing judicial proceedings have been concluded.
+
+== Accommodative strategies (family, not itself a category) ==
+
+7. ACKNOWLEDGMENT -- "{keyword}" explicitly recognises the existence or \
+validity of a problem, shortcoming, or failure raised by the criticism, \
+WITHOUT necessarily accepting responsibility or committing to corrective \
+measures (see ACCEPTANCE_OF_RESPONSIBILITY below for that distinct case).
+Example: the minister acknowledges that the department faces significant \
+operational challenges and that the current situation is unsatisfactory.
+
+8. ACCEPTANCE_OF_RESPONSIBILITY -- "{keyword}" explicitly acknowledges its \
+OWN responsibility, fault, error, or contribution to the criticised issue, \
+recognising that its actions, decisions, or omissions contributed to the \
+problem -- stronger than merely recognising a problem exists (ACKNOWLEDGMENT \
+above): here "{keyword}" owns its part in causing it.
+Example: the head of the agency admits that the financial reserves for a \
+procurement project were estimated too optimistically.
+
+9. CORRECTIVE_ACTION -- "{keyword}" announces, commits to, undertakes, or \
+reports specific measures intended to investigate, resolve, mitigate, or \
+prevent the recurrence of the criticised issue.
+Example: the agency announces a formal consultation to revise a \
+controversial administrative directive.
+
+A response can be BOTH an ACKNOWLEDGMENT and an ACCEPTANCE_OF_RESPONSIBILITY \
+(recognising a problem AND owning fault for it), just one of the two, or \
+neither -- judge each independently against its own definition above.
 
 First, in one or two sentences, briefly explain which strategy or strategies \
 "{keyword}" uses and why, based solely on the article.
-Then, on its own new line for EACH of the 7 categories below, in this exact \
+Then, on its own new line for EACH of the 9 categories below, in this exact \
 order, answer with the category name followed by YES or NO -- YES if that \
 strategy applies to this response, NO if it does not. A response can match \
 several categories: do not treat them as mutually exclusive.
 
 DENIAL: YES or NO
 JUSTIFICATION: YES or NO
-RESPONSIBILITY_DEFLECTION: YES or NO
 MINIMIZATION: YES or NO
+RESPONSIBILITY_DEFLECTION: YES or NO
+COUNTERATTACK: YES or NO
+RESPONSE_DEFERRAL: YES or NO
 ACKNOWLEDGMENT: YES or NO
-CORRECTIVE_ACTION: YES or NO
-PROCEDURAL_RESPONSE: YES or NO\
+ACCEPTANCE_OF_RESPONSIBILITY: YES or NO
+CORRECTIVE_ACTION: YES or NO\
 """
 
 # step 4b source_category -> natural-language phrase, same convention as

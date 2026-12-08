@@ -66,7 +66,14 @@ DISABLE_THINKING=${DISABLE_THINKING:-0}  # see sbatch_step3_remote_test.sh's hea
 # ~373k characters observed) -- no reason for step7 to risk truncating those
 # articles any more than step3 already decided not to.
 BATCH_SIZE=4
-MAX_NEW_TOKENS=220      # 1-2 sentence explanation + 7 fixed "CATEGORY: YES/NO" lines
+MAX_NEW_TOKENS=280      # 1-2 sentence explanation + 9 fixed "CATEGORY: YES/NO" lines
+                        # (2026-12-08: bumped from 220/7-category budget after
+                        # Maxime's v2 taxonomy added 2 more categories -- longer
+                        # names like ACCEPTANCE_OF_RESPONSIBILITY cost a few more
+                        # tokens each too; see src/step3_array's own documented
+                        # lesson on cutting this too close: a tight budget can
+                        # push the final answer out of the generation window
+                        # before it's even written)
 MAX_INPUT_TOKENS=24576
 TEMPERATURE=0.0
 
