@@ -163,6 +163,35 @@ concurrency further would have looked like "the server is the limit" when
 it could just as easily have been this. Fixed by mounting an HTTPAdapter
 with pool_connections/pool_maxsize set to the real concurrency. No effect
 below concurrency=10 (unchanged from requests' own default there).
+
+2026-12-09 -- a single row's persistent per-request failure no longer
+crashes the entire chat_many/logprob_many call (and with it, the whole
+multi-hour SLURM job). Found from a real incident: step4a failed ~2h into
+the 31552-row qwen3.8-flash-next test run, CONCURRENCY=4, with
+"RuntimeError: Request failed after 5 retries: ... Read timed out" --
+_post_with_retry had already correctly retried 5 times with backoff
+before giving up on that ONE row, but then raised, which propagated
+through ThreadPoolExecutor.map() and killed the whole process, losing
+everything since the last checkpoint over what was very likely a single
+transient network hiccup. chat_many._one and logprob_many._one now catch
+ONLY _post_with_retry's RuntimeError (never the separate response-SHAPE
+errors just below each -- those are left crashing on purpose, see each
+one's own comment: a shape error almost always means a systemic
+config problem, e.g. thinking mode left on, that will recur on every row,
+not an isolated fluke, so it should still fail fast and loud rather than
+silently NA an entire run) and return a sentinel for that one row instead
+of raising: None for chat_many (every parse_fn in this pipeline already
+treats a falsy raw response as "no answer", via the common `if not raw or
+not raw.strip(): ...` idiom), all-NaN for logprob_many (the exact same
+shape _extract_candidate_logprobs already returns for "letter wasn't in
+the top-N", a case downstream softmax code already treats as normal).
+Both paths print a loud, unmissable WARNING line first -- "never silently
+drop a row" (this module's own stated design intent at the top) now
+actually holds at the per-row level, instead of the previous behavior of
+either completing cleanly or taking the entire run down over one bad
+row. _post_with_retry's own n_failed stat (already incremented right
+before it raises) means print_stats() at the end of a run already
+surfaces how many rows this happened to, with no new stats code needed.
 """
 from __future__ import annotations
 
@@ -173,7 +202,7 @@ import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import requests
 from dotenv import load_dotenv  # same convention as src/download_src.py's own
@@ -285,7 +314,7 @@ class RemoteAPIClient:
         if not user_prompts:
             return []
 
-        def _one(up: str) -> str:
+        def _one(up: str) -> Optional[str]:
             messages = []
             if system_prompt:
                 messages.append({"role": "system", "content": system_prompt})
@@ -298,7 +327,27 @@ class RemoteAPIClient:
             }
             if self.cfg.chat_template_kwargs:
                 payload["chat_template_kwargs"] = self.cfg.chat_template_kwargs
-            resp = self._post_with_retry(payload, kind="chat")
+            # 2026-12-09 -- only _post_with_retry's own RuntimeError (every
+            # retry for THIS ONE ROW exhausted -- a transient/isolated
+            # network problem, e.g. a single read-timeout) is caught here
+            # and softened to None instead of propagating. See this
+            # module's docstring changelog entry for the real incident this
+            # was found from and why the response-SHAPE error just below is
+            # deliberately NOT softened the same way (that one signals a
+            # systemic config problem -- e.g. thinking mode left on for a
+            # model that needs --disable_thinking -- which should keep
+            # failing fast and loud rather than quietly NA-ing every row).
+            try:
+                resp = self._post_with_retry(payload, kind="chat")
+            except RuntimeError as exc:
+                print(
+                    f"[chat_many] WARNING: one row permanently failed after "
+                    f"every retry -- recording it as NA and continuing "
+                    f"(this used to crash the whole job -- see module "
+                    f"docstring). {exc}",
+                    flush=True,
+                )
+                return None
             try:
                 return resp["choices"][0]["message"]["content"].strip()
             except (KeyError, IndexError, TypeError, AttributeError) as exc:
@@ -311,6 +360,11 @@ class RemoteAPIClient:
                 # scripts/check_remote_api.py --probe_thinking; see
                 # chat_template_kwargs above for the actual fix (disable
                 # thinking mode) -- this is just a clearer error, not a cure.
+                # Deliberately left to CRASH the job (not softened to None
+                # like the retry-exhaustion case above): this shape almost
+                # always means a systemic misconfiguration (thinking mode
+                # left on) that will recur on every row, not an isolated
+                # fluke -- better to fail fast than silently NA an entire run.
                 raise RuntimeError(f"Unexpected chat completion response shape: {resp!r}") from exc
 
         with ThreadPoolExecutor(max_workers=self.cfg.concurrency) as pool:
@@ -352,7 +406,30 @@ class RemoteAPIClient:
             }
             if self.cfg.chat_template_kwargs:
                 payload["chat_template_kwargs"] = self.cfg.chat_template_kwargs
-            resp = self._post_with_retry(payload, kind="logprob")
+            # 2026-12-09 -- same retry-exhaustion softening as chat_many's
+            # _one above (see this module's docstring changelog entry), with
+            # the matching sentinel for THIS return shape: every candidate
+            # letter as NaN, i.e. exactly the existing "letter wasn't in the
+            # top-N logprobs" convention a few lines below in
+            # _extract_candidate_logprobs, which downstream softmax code
+            # already treats as a normal, expected outcome. Only the
+            # _post_with_retry RuntimeError is caught here --
+            # _extract_candidate_logprobs' OWN RuntimeError ("no logprobs in
+            # the response at all") is deliberately left uncaught: that one
+            # signals the model/proxy doesn't support logprobs on this route
+            # at all, a systemic problem that should fail fast, not be
+            # quietly NaN-filled for an entire run.
+            try:
+                resp = self._post_with_retry(payload, kind="logprob")
+            except RuntimeError as exc:
+                print(
+                    f"[logprob_many] WARNING: one row permanently failed after "
+                    f"every retry -- recording all candidates as NaN and "
+                    f"continuing (this used to crash the whole job -- see "
+                    f"module docstring). {exc}",
+                    flush=True,
+                )
+                return {letter: float("nan") for letter in candidate_letters}
             return self._extract_candidate_logprobs(resp, candidate_letters)
 
         with ThreadPoolExecutor(max_workers=self.cfg.concurrency) as pool:
