@@ -245,20 +245,26 @@ python scripts/step4a_source_attribution.py \
 echo "Job finished."
 
 # -- Auto-chain -----------------------------------------------------------------
-# 2026-11-24: single-job equivalent of the classic pipeline's
-# sbatch_merge_step4a.sh -> `sbatch sbatch_step4b_logit_array.sh
-# ${MERGED_PARQUET}` line. This script's own output IS already the one file
-# the next step needs (--task_id 0 --num_tasks 1 means there is no array to
-# merge), so it is handed straight to sbatch_step4b_logit_remote_test.sh,
-# carrying the same MODEL_PATH forward so the whole chained run stays on one
-# consistent model.
+# 2026-12-09: chain target upgraded from the single-job
+# sbatch_step4b_logit_remote_test.sh to sbatch_step4b_logit_remote_array.sh --
+# step4b (and 5/6/7 downstream) are now arrays+merge too (same mechanism as
+# step3 -- see sbatch_step3_remote_array.sh / sbatch_step4a_remote_array.sh).
+# This script itself stays single-job on purpose here: it is being used to
+# resume a crashed run from its existing --task_id 0 --num_tasks 1 checkpoint
+# (see src/client_remote.py's 2026-12-09 changelog entry for the crash this
+# resume is recovering from), which only lines up with a single-job
+# checkpoint, not the array's per-task index slices. This script's own
+# output IS already the one file the next step needs (--task_id 0
+# --num_tasks 1 means there is no array to merge here), so it is handed
+# straight to sbatch_step4b_logit_remote_array.sh, carrying the same
+# MODEL_PATH forward so the whole chained run stays on one consistent model.
 OUTPUT_PARQUET="${OUTPUT_BASE}_task0_job${SLURM_JOB_ID}.parquet"
 if [[ -f "$OUTPUT_PARQUET" ]]; then
-    sbatch "${WORKDIR}/sbatch_step4b_logit_remote_test.sh" "${OUTPUT_PARQUET}" "${MODEL_PATH}"
-    echo "[chain] -> sbatch_step4b_logit_remote_test.sh submitted (input: ${OUTPUT_PARQUET})"
+    sbatch "${WORKDIR}/sbatch_step4b_logit_remote_array.sh" "${OUTPUT_PARQUET}" "${MODEL_PATH}"
+    echo "[chain] -> sbatch_step4b_logit_remote_array.sh submitted (input: ${OUTPUT_PARQUET})"
 else
     echo "[chain] WARNING: expected output ${OUTPUT_PARQUET} not found -- NOT chaining to"
-    echo "[chain] sbatch_step4b_logit_remote_test.sh. Check the log above for errors and, if"
+    echo "[chain] sbatch_step4b_logit_remote_array.sh. Check the log above for errors and, if"
     echo "[chain] the run actually succeeded under a different path, chain manually:"
-    echo "[chain]   sbatch sbatch_step4b_logit_remote_test.sh <path> ${MODEL_PATH}"
+    echo "[chain]   sbatch sbatch_step4b_logit_remote_array.sh <path> ${MODEL_PATH}"
 fi

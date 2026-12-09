@@ -11,12 +11,12 @@
 
 # 2026-12-08 -- equivalent de sbatch_merge_step3.sh (pipeline GPU local) pour
 # le pipeline remote/litellm : fusionne les sorties de sbatch_step3_remote_array.sh
-# puis chaine vers sbatch_step4a_remote_test.sh (single-job -- step4a/4b/5/6
-# ne traitent qu'un sous-ensemble filtre par keyword_answer==YES, bien plus
-# petit que les 31552/600k lignes de step3 ; ils n'ont, a priori, pas besoin
-# d'etre eux-memes des arrays -- a reconsiderer si la volumetrie du
-# sous-ensemble filtre s'avere trop grande une fois le passage a 600k lignes
-# teste en pratique).
+# puis chaine vers sbatch_step4a_remote_array.sh.
+#
+# 2026-12-09 -- chain target upgraded from the single-job
+# sbatch_step4a_remote_test.sh to sbatch_step4a_remote_array.sh: step4a (and
+# 4b/5/6/7 downstream) are now arrays+merge too, same mechanism as step3 --
+# see sbatch_step4a_remote_array.sh's own header comment for why.
 #
 # Usage (soumis automatiquement par sbatch_step3_remote_array.sh -- pas
 # besoin de lancer ceci a la main en temps normal) :
@@ -43,7 +43,7 @@ if [ -z "$ARRAY_JOB_ID" ]; then
     exit 1
 fi
 if [ -z "$MODEL_PATH" ]; then
-    echo "[WARN] MODEL_PATH non fourni -- le chainage vers sbatch_step4a_remote_test.sh"
+    echo "[WARN] MODEL_PATH non fourni -- le chainage vers sbatch_step4a_remote_array.sh"
     echo "[WARN] utilisera son propre defaut (swiss-ai/Apertus-v1.5-70B), pas forcement"
     echo "[WARN] le modele utilise pour ce run de step3. Verifiez/relancez a la main si besoin."
 fi
@@ -146,9 +146,9 @@ echo "${RUN_DIR}" > "${WORKDIR}/data/output/.last_step3_remote_archive"
 
 # -- Auto-chain -----------------------------------------------------------------
 if [[ -n "$MODEL_PATH" ]]; then
-    sbatch "${WORKDIR}/sbatch_step4a_remote_test.sh" "${MERGED_PARQUET}" "${MODEL_PATH}"
-    echo "[chain] -> sbatch_step4a_remote_test.sh submitted (input: ${MERGED_PARQUET}, model: ${MODEL_PATH})"
+    sbatch "${WORKDIR}/sbatch_step4a_remote_array.sh" "${MERGED_PARQUET}" "${MODEL_PATH}"
+    echo "[chain] -> sbatch_step4a_remote_array.sh submitted (input: ${MERGED_PARQUET}, model: ${MODEL_PATH})"
 else
-    sbatch "${WORKDIR}/sbatch_step4a_remote_test.sh" "${MERGED_PARQUET}"
-    echo "[chain] -> sbatch_step4a_remote_test.sh submitted (input: ${MERGED_PARQUET}, model: <default>)"
+    sbatch "${WORKDIR}/sbatch_step4a_remote_array.sh" "${MERGED_PARQUET}"
+    echo "[chain] -> sbatch_step4a_remote_array.sh submitted (input: ${MERGED_PARQUET}, model: <default>)"
 fi
