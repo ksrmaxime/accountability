@@ -3,12 +3,12 @@
 #SBATCH --partition=cpu
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
-#SBATCH --time=24:00:00
+#SBATCH --time=68:00:00  # 2026-12-10: bumped for the 25-year/~600k-row run (was 24h, test-scale only)
 #SBATCH --output=logs/step4a_remote_array_%A_%a.out
 #SBATCH --error=logs/step4a_remote_array_%A_%a.err
 #SBATCH --mail-user=maxime.kaiser@unil.ch
 #SBATCH --mail-type=END,FAIL
-#SBATCH --array=0-7%4   # 8 taches, 4 sessions actives max -- voir
+#SBATCH --array=0-15%4   # 2026-12-10: 16 taches (was 8) pour le passage a 25 ans/~600k lignes, 4 sessions actives max -- voir
                         # sbatch_step3_remote_array.sh pour l'explication
                         # complete du mecanisme (throttle %K, scontrol
                         # update ArrayTaskThrottle pour changer a chaud).
@@ -117,13 +117,13 @@ TEXT_COL=text
 N_ROWS=0        # 0 = toutes les lignes ; mettre ex. 20 pour un essai rapide
 
 # Model / backend
-MODEL_PATH=${2:-"swiss-ai/Apertus-v1.5-70B"}
+MODEL_PATH=${2:-"qwen3.8-flash-next"}  # 2026-12-10: was Apertus-v1.5-70B (stale default, never actually used remotely on this step -- see sbatch_step3_remote_array.sh which already defaulted correctly) -- fixed so a standalone/manual relaunch of this step can never silently fall back to the wrong model
 BACKEND=litellm
 API_BASE=${API_BASE:-"https://litellm.dcsr.unil.ch/v1"}
 API_KEY_ENV=UNIL_LITELLM_API_KEY
 CONCURRENCY=${CONCURRENCY:-4}  # 2026-12-08: lowered from 16 to 4 per UNIL's direct feedback (see sbatch_step3_remote_test.sh's comment for the full context)
-DISABLE_THINKING=${DISABLE_THINKING:-0}  # see header comment above
-NUM_TASKS=${NUM_TASKS:-8}   # doit correspondre au --array passe a sbatch (0-7 = 8
+DISABLE_THINKING=${DISABLE_THINKING:-1}  # 2026-12-10: default flipped 0->1 -- the model default on this script is now qwen3.8-flash-next (a "thinking" model: WITHOUT this, chat_many returns content=None and logprob_many reads the reasoning instead of the real answer -- see src/client_remote.py's module docstring CAVEAT #3 and its 2026-12-07 changelog entry). Override to 0 only if this script is ever pointed at a non-thinking model.
+NUM_TASKS=${NUM_TASKS:-16}   # 2026-12-10: 16 (was 8) -- doit correspondre au --array passe a sbatch (0-15 = 16
                             # taches) -- voir sbatch_step3_remote_array.sh pour
                             # comment surcharger les deux ensemble.
 

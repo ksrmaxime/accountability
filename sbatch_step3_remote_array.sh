@@ -3,13 +3,15 @@
 #SBATCH --partition=cpu
 #SBATCH --cpus-per-task=2
 #SBATCH --mem=16G
-#SBATCH --time=24:00:00
+#SBATCH --time=68:00:00  # 2026-12-10: bumped for the 25-year/~600k-row run (was 24h, test-scale only)
 #SBATCH --output=logs/step3_remote_array_%A_%a.out
 #SBATCH --error=logs/step3_remote_array_%A_%a.err
 #SBATCH --mail-user=maxime.kaiser@unil.ch
 #SBATCH --mail-type=END,FAIL
-#SBATCH --array=0-7%4   # 8 taches, 4 actives en meme temps max -- voir le bloc
-                        # NUM_TASKS/throttle plus bas pour comment changer ca
+#SBATCH --array=0-31%4   # 2026-12-10: 32 taches (was 8) pour le passage a 25 ans/~600k
+                        # lignes -- step3 tourne sur l'INTEGRALITE du dataset (seul step
+                        # dans ce cas), d'ou le plus gros nombre de taches ici. 4 actives
+                        # en meme temps max -- voir le bloc NUM_TASKS/throttle plus bas.
 
 set -eo pipefail
 
@@ -55,13 +57,14 @@ set -eo pipefail
 #    lignes), surcharger NUM_TASKS (env var, juste en dessous) ET le --array
 #    de la ligne de commande sbatch ENSEMBLE (ils doivent rester coherents,
 #    SLURM ne lit pas NUM_TASKS tout seul) :
-#        NUM_TASKS=40 sbatch --array=0-39%4 sbatch_step3_remote_array.sh <input> qwen3.8-flash-next
+#        NUM_TASKS=64 sbatch --array=0-63%4 sbatch_step3_remote_array.sh <input> qwen3.8-flash-next
+#    (exemple pour aller encore plus loin que le defaut 32 ci-dessous si besoin)
 #
 # Prerequis : la cle API UNIL_LITELLM_API_KEY dans .env a la racine du repo
 # (voir sbatch_step3_remote_test.sh pour le detail -- identique ici).
 #
 # Usage (identique a sbatch_step3_remote_test.sh pour les 2 arguments) :
-#   NUM_TASKS=8 sbatch --array=0-7%4 sbatch_step3_remote_array.sh [<input>] [<model>]
+#   NUM_TASKS=32 sbatch --array=0-31%4 sbatch_step3_remote_array.sh [<input>] [<model>]
 #
 #   <input>  : step 2 output (parquet/csv) -- defaut : meme pointeur
 #              data/processed/.last_step2 que les autres scripts.
@@ -87,12 +90,12 @@ API_KEY_ENV=UNIL_LITELLM_API_KEY
 # PAR SESSION (= par tache d'array) ; le nombre de sessions actives en
 # parallele est controle separement par le throttle %K de --array plus haut.
 CONCURRENCY=${CONCURRENCY:-4}
-DISABLE_THINKING=${DISABLE_THINKING:-0}  # voir sbatch_step3_remote_test.sh -- meme convention
+DISABLE_THINKING=${DISABLE_THINKING:-1}  # 2026-12-10: default flipped 0->1 -- the model default on this script is now qwen3.8-flash-next (a "thinking" model: WITHOUT this, chat_many returns content=None and logprob_many reads the reasoning instead of the real answer -- see src/client_remote.py's module docstring CAVEAT #3 and its 2026-12-07 changelog entry). Override to 0 only if this script is ever pointed at a non-thinking model.
 
 # NUM_TASKS doit correspondre au nombre de taches dans --array (ici 8 = 0-7).
 # Surchargeable : voir le commentaire throttle plus haut pour le garder
 # coherent avec le --array passe en ligne de commande.
-NUM_TASKS=${NUM_TASKS:-8}
+NUM_TASKS=${NUM_TASKS:-32}  # 2026-12-10: 32 (was 8), coherent avec --array=0-31%4 ci-dessus
 
 # Inference -- identique a sbatch_step3_remote_test.sh
 BATCH_SIZE=4

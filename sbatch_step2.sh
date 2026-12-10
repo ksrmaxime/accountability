@@ -3,7 +3,7 @@
 #SBATCH --partition=cpu
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=128G
-#SBATCH --time=24:00:00
+#SBATCH --time=48:00:00  # 2026-12-10: bumped for the 25-year/~600k-row corpus (was 24h, test-scale only)
 #SBATCH --output=logs/step2_%j.out
 #SBATCH --error=logs/step2_%j.err
 #SBATCH --mail-user=maxime.kaiser@unil.ch
@@ -76,5 +76,13 @@ if [[ ! -f "$STEP2_POINTER" ]]; then
     exit 1
 fi
 STEP2_FILE="$(cat "$STEP2_POINTER")"
-sbatch "${REPO_DIR}/sbatch_step3_remote_test.sh" "${STEP2_FILE}"
-echo "[chain] → sbatch_step3_remote_test.sh submitted (input: ${STEP2_FILE})"
+# 2026-12-10: was chaining to sbatch_step3_remote_test.sh (the single-job
+# test script) with no model argument at all -- for the real 25-year run this
+# must be the ARRAY version (the test script can't be split across the 3-day
+# SLURM job limit at this scale), and the model must be explicit so this can
+# never silently default to the wrong one. qwen3.8-flash-next is this run's
+# model; override by exporting MODEL_PATH before `sbatch sbatch_step2.sh` if
+# that ever changes.
+MODEL_PATH=${MODEL_PATH:-"qwen3.8-flash-next"}
+sbatch "${REPO_DIR}/sbatch_step3_remote_array.sh" "${STEP2_FILE}" "${MODEL_PATH}"
+echo "[chain] → sbatch_step3_remote_array.sh submitted (input: ${STEP2_FILE}, model: ${MODEL_PATH})"
