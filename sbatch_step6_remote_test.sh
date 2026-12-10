@@ -58,6 +58,26 @@ set -eo pipefail
 # automatically to every chained step below, same as CONCURRENCY already
 # does.
 #
+# 2026-12-10 -- ABLATE_SOURCE (env var, default 0) added: experimental/
+# ablation flag for a question Maxime raised about reordering the pipeline
+# to step3 -> step6 -> step7 -> step4a -> step4b -> step5 for the 25-year
+# run, to get admin_response==YES rows through step7 without waiting for
+# step4a/4b to run on everything first. step6's (and step7's) prompt opens
+# with "... criticised by {source} ..." where {source} is built from step
+# 4a's source_attribution + step 4b's source_category (see
+# src/step6_prompts_remote.py's _source_phrase) -- reordering would mean
+# that phrase is ALWAYS the "an unspecified source" fallback, for every
+# row, instead of the real one. Set ABLATE_SOURCE=1 before `sbatch` to
+# simulate exactly that on THIS run's real input (step4a/4b already ran,
+# so source_attribution/source_category exist -- this just ignores them),
+# so the resulting admin_response can be compared against the Gold set
+# (1300 rows) to measure the cost of reordering before committing to it.
+# Writes to its own output_base (data/output/step6_remote_ablate_source,
+# never data/output/step6_remote) so it can never collide with or resume
+# into a real run's checkpoint, and does NOT auto-chain into step7 (no
+# Gold to check that against anyway) -- see the auto-chain section below.
+# Never set this for a production run.
+#
 # Usage:
 #   sbatch sbatch_step6_remote_test.sh [<input>] [<model>]
 #
@@ -72,7 +92,15 @@ WORKDIR=/work/FAC/FDCA/IDHEAP/mhinterl/parp/ACCOUNTABILITY_REPO
 
 # I/O
 INPUT=${1:-"${WORKDIR}/data/output/step5_remote_merged/results.parquet"}
-OUTPUT_BASE=${WORKDIR}/data/output/step6_remote
+ABLATE_SOURCE=${ABLATE_SOURCE:-0}  # see header comment above (2026-12-10 entry)
+if [[ "${ABLATE_SOURCE}" == "1" ]]; then
+    # separate output path on purpose: never share a checkpoint/output_base
+    # with a real step6_remote run, so an ablation test can't be mistaken
+    # for, resumed into, or silently merged with production output.
+    OUTPUT_BASE=${WORKDIR}/data/output/step6_remote_ablate_source
+else
+    OUTPUT_BASE=${WORKDIR}/data/output/step6_remote
+fi
 TEXT_COL=text
 N_ROWS=0        # 0 = toutes les lignes ; mettre ex. 20 pour un essai rapide
 
@@ -122,13 +150,18 @@ echo "=== RUN CONFIG (remote/litellm, CPU-only) ==="
 echo "HOST=$(hostname) PARTITION=${SLURM_JOB_PARTITION:-<unset>} JOB_ID=${SLURM_JOB_ID:-<unset>}"
 echo "DATE=$(date -Is)"
 echo "INPUT=${INPUT} | OUTPUT_BASE=${OUTPUT_BASE} | TEXT_COL=${TEXT_COL} | N_ROWS=${N_ROWS}"
-echo "BACKEND=${BACKEND} | MODEL_PATH=${MODEL_PATH} | API_BASE=${API_BASE} | CONCURRENCY=${CONCURRENCY} | DISABLE_THINKING=${DISABLE_THINKING}"
+echo "BACKEND=${BACKEND} | MODEL_PATH=${MODEL_PATH} | API_BASE=${API_BASE} | CONCURRENCY=${CONCURRENCY} | DISABLE_THINKING=${DISABLE_THINKING} | ABLATE_SOURCE=${ABLATE_SOURCE}"
 echo "BATCH=${BATCH_SIZE} | MAX_NEW_TOKENS=${MAX_NEW_TOKENS} | MAX_INPUT_TOKENS=${MAX_INPUT_TOKENS} | TEMP=${TEMPERATURE}"
 echo "VERIFY_BATCH=${VERIFY_BATCH_SIZE} | VERIFY_MAX_NEW_TOKENS=${VERIFY_MAX_NEW_TOKENS} | VERIFY_MAX_INPUT_TOKENS=${VERIFY_MAX_INPUT_TOKENS} | VERIFY_TEMP=${VERIFY_TEMPERATURE}"
 
 DISABLE_THINKING_FLAG=()
 if [[ "${DISABLE_THINKING}" == "1" ]]; then
     DISABLE_THINKING_FLAG=(--disable_thinking)
+fi
+
+ABLATE_SOURCE_FLAG=()
+if [[ "${ABLATE_SOURCE}" == "1" ]]; then
+    ABLATE_SOURCE_FLAG=(--ablate_source)
 fi
 
 python scripts/step6_admin_response.py \
@@ -151,7 +184,8 @@ python scripts/step6_admin_response.py \
   --verify_temperature      "$VERIFY_TEMPERATURE" \
   --task_id 0 \
   --num_tasks 1 \
-  "${DISABLE_THINKING_FLAG[@]}"
+  "${DISABLE_THINKING_FLAG[@]}" \
+  "${ABLATE_SOURCE_FLAG[@]}"
 
 echo "Job finished."
 
@@ -162,7 +196,17 @@ echo "Job finished."
 # file step7 needs, since --task_id 0 --num_tasks 1 means there is no array
 # to merge).
 OUTPUT_PARQUET="${OUTPUT_BASE}_task0_job${SLURM_JOB_ID}.parquet"
-if [[ -f "$OUTPUT_PARQUET" ]]; then
+if [[ "${ABLATE_SOURCE}" == "1" ]]; then
+    # 2026-12-10: an ablation test run is only meant to answer "does the
+    # {source} phrase matter for step6", which the Gold comparison alone
+    # answers -- step7 has no Gold to check it against, so don't spend the
+    # extra API calls/time chaining into it automatically. Chain by hand
+    # (same command as below, output path unchanged) if you decide you do
+    # want to eyeball step7 under ablation too.
+    echo "[chain] ABLATE_SOURCE=1 -- NOT auto-chaining to sbatch_step7_remote_test.sh"
+    echo "[chain] (no Gold to compare step7 against anyway). Output: ${OUTPUT_PARQUET}"
+    echo "[chain] Chain manually if needed: sbatch sbatch_step7_remote_test.sh ${OUTPUT_PARQUET} ${MODEL_PATH}"
+elif [[ -f "$OUTPUT_PARQUET" ]]; then
     sbatch "${WORKDIR}/sbatch_step7_remote_test.sh" "${OUTPUT_PARQUET}" "${MODEL_PATH}"
     echo "[chain] -> sbatch_step7_remote_test.sh submitted (input: ${OUTPUT_PARQUET})"
 else

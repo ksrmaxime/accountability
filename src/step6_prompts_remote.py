@@ -221,7 +221,21 @@ _CATEGORY_PHRASES = {
 }
 
 
-def _source_phrase(row: pd.Series) -> str:
+def _source_phrase(row: pd.Series, force_unspecified: bool = False) -> str:
+    # 2026-12-10 -- force_unspecified added for the step-reordering
+    # feasibility test (see scripts/step6_admin_response.py's
+    # --ablate_source): Maxime wants to know, before committing any engineering
+    # time to reordering the pipeline to step3 -> step6 -> step7 -> step4a ->
+    # step4b -> step5 (to get admin_response==YES rows through step7 sooner on
+    # the 25-year run), how much it costs him that step4a/4b would not have
+    # run yet -- i.e. this phrase would ALWAYS fall through to "an unspecified
+    # source" below instead of the real one. force_unspecified=True simulates
+    # exactly that, on demand, without having to actually reorder anything.
+    # Default is False, so normal behaviour (and every existing caller) is
+    # byte-for-byte unaffected.
+    if force_unspecified:
+        return "an unspecified source"
+
     attribution = row.get("source_attribution", pd.NA)
     attribution = "" if pd.isna(attribution) else str(attribution).strip().upper()
 
@@ -239,11 +253,11 @@ def _source_phrase(row: pd.Series) -> str:
     return "an unspecified source"
 
 
-def build_user_prompt(row: pd.Series, text_col: str) -> str:
+def build_user_prompt(row: pd.Series, text_col: str, force_unspecified_source: bool = False) -> str:
     alias = row.get("matched_alias", None)
     keyword = str(alias if pd.notna(alias) and str(alias).strip() else row.get("keyword", "")).strip()
     article_text = "" if pd.isna(row[text_col]) else str(row[text_col]).strip()
-    source = _source_phrase(row)
+    source = _source_phrase(row, force_unspecified=force_unspecified_source)
     return USER_TEMPLATE.format(keyword=keyword, article_text=article_text, source=source)
 
 

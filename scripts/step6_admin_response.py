@@ -187,6 +187,18 @@ def main() -> int:
                     help="Concurrent HTTP requests (--backend litellm only) -- replaces "
                          "--batch_size's role as the parallelism knob for this backend, since "
                          "there is no local GPU batch to size.")
+    ap.add_argument("--ablate_source", action="store_true",
+                    help="2026-12-10, experimental/ablation only -- force the \"{source}\" "
+                         "phrase at the top of every prompt (built from step 4a's "
+                         "source_attribution + step 4b's source_category) to always read "
+                         "\"an unspecified source\", regardless of what those columns actually "
+                         "hold. Simulates running step6 BEFORE step4a/4b exist (as in the "
+                         "step3 -> step6 -> step7 -> step4a -> step4b -> step5 reordering "
+                         "being evaluated to get admin_response==YES rows through step7 sooner "
+                         "on the 25-year run), so its degradation can be measured against the "
+                         "Gold set before committing to reordering anything for real. Never set "
+                         "this for a production run -- see src/step6_prompts_remote.py's "
+                         "_source_phrase docstring comment.")
 
     # --- Inference: pass 1 (draft, reads the full article) ---
     ap.add_argument("--batch_size",        required=True, type=int)
@@ -296,7 +308,9 @@ def main() -> int:
         client=client,
         system_prompt=active_system_prompt,
         select_mask_fn=lambda df_: build_mask(df_, text_col=args.text_col),
-        build_prompt_fn=lambda row, col: active_build_user_prompt(row, col),
+        build_prompt_fn=lambda row, col: active_build_user_prompt(
+            row, col, force_unspecified_source=args.ablate_source
+        ),
         parse_fn=parse_draft_output,
         output_cols=DRAFT_COLS,
         skip_if_already_filled="admin_response_draft",
