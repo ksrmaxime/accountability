@@ -4,12 +4,19 @@ Regroupe les téléchargements annuels (sbatch_download_yearly.sh) en un
 seul swissdox_articles_lead.parquet, identique au format d'un download classique,
 pour que le step 2 n'ait rien à changer.
 
-- Vérifie que TOUTES les années de la période (chain_info.txt) sont présentes ;
-  sinon s'arrête en listant les années manquantes (rien n'est écrit).
+- Vérifie que TOUTES les années de la période (chain_info.txt, ou --end-year si
+  fourni) sont présentes ; sinon s'arrête en listant les années manquantes (rien
+  n'est écrit).
 - Écrit année par année (pyarrow ParquetWriter) : la mémoire utilisée reste
   celle d'une seule année, quelle que soit la taille totale.
 - Types harmonisés entre années (une colonne vide une année ne casse pas le schéma).
 - Écrit aussi articles_per_year.csv (contrôle rapide).
+
+2026-12-12 : --end-year (optionnel) permet de regrouper un PRÉFIXE de la
+chaîne (ex. 2000-2018) sans attendre les années encore bloquées côté Swissdox
+(ex. 2019-2025), pour avancer la pipeline sur ce qui est déjà prêt. Une fois
+les années manquantes arrivées, relancer sans --end-year pour le regroupement
+complet (et relancer step2 → step7 sur le fichier complet).
 """
 from __future__ import annotations
 
@@ -54,10 +61,21 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--chain_dir", required=True)
     ap.add_argument("--outdir", required=True)
+    ap.add_argument("--end-year", type=int, default=None,
+                     help="2026-12-12: regrouper seulement jusqu'à cette année "
+                          "(incluse) au lieu de la fin de la chaîne (chain_info.txt) "
+                          "-- reprise partielle quand des années plus tardives sont "
+                          "bloquées côté Swissdox.")
     args = ap.parse_args()
 
     chain_dir, outdir = Path(args.chain_dir), Path(args.outdir)
     start, end = read_chain_info(chain_dir)
+    if args.end_year is not None:
+        if args.end_year < start:
+            print(f"[ERROR] --end-year {args.end_year} < année de début {start}", file=sys.stderr)
+            return 1
+        print(f"[INFO] Regroupement partiel : {start}-{args.end_year} (chaîne complète prévue jusqu'à {end})")
+        end = args.end_year
     years = list(range(start, end + 1))
     files = {y: chain_dir / f"year_{y}" / FILE for y in years}
     missing = [y for y, f in files.items() if not f.exists()]

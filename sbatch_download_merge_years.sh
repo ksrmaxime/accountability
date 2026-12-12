@@ -17,6 +17,15 @@
 #
 # Soumis automatiquement à la fin de la chaîne. Lancement manuel possible :
 #     sbatch sbatch_download_merge_years.sh <dossier de la chaîne>
+#
+# 2026-12-12 : un 2e argument optionnel ANNEE_FIN permet de regrouper un
+# PRÉFIXE de la chaîne (ex. 2000-2018) sans attendre des années encore
+# bloquées côté Swissdox (ex. 2019-2025 en file d'attente), pour avancer
+# step2->step7 sur ce qui est déjà prêt :
+#     sbatch sbatch_download_merge_years.sh <dossier de la chaîne> 2018
+# Une fois les années manquantes arrivées, relancer SANS ce 2e argument pour
+# le regroupement complet (nouveau download_job<ID>, nouveau passage complet
+# step2->step7 sur l'ensemble 2000-2025).
 # ═══════════════════════════════════════════════════════════════════════════
 
 set -eo pipefail
@@ -34,19 +43,29 @@ set -u
 source .venv/bin/activate
 
 CHAIN_DIR="${1:-}"
+END_YEAR="${2:-}"
 if [ -z "$CHAIN_DIR" ] || [ ! -d "$CHAIN_DIR" ]; then
-    echo "[ERROR] Usage: sbatch sbatch_download_merge_years.sh <dossier de la chaîne>"
+    echo "[ERROR] Usage: sbatch sbatch_download_merge_years.sh <dossier de la chaîne> [ANNEE_FIN]"
     exit 1
 fi
 OUTDIR="${REPO_DIR}/data/input/download_job${SLURM_JOB_ID}"
 mkdir -p "$OUTDIR"
 
+END_YEAR_ARGS=()
+if [ -n "$END_YEAR" ]; then
+    END_YEAR_ARGS=(--end-year "$END_YEAR")
+fi
+
 echo "=== Regroupement des années ==="
 echo "JOBID=${SLURM_JOB_ID:-<unset>} HOST=$(hostname) DATE=$(date -Is)"
 echo "CHAIN_DIR=${CHAIN_DIR}"
 echo "OUTDIR=${OUTDIR}"
+if [ -n "$END_YEAR" ]; then
+    echo "[INFO] Regroupement PARTIEL demandé : jusqu'à ${END_YEAR} seulement"
+fi
 
-python scripts/download_merge_years.py --chain_dir "$CHAIN_DIR" --outdir "$OUTDIR"
+python scripts/download_merge_years.py --chain_dir "$CHAIN_DIR" --outdir "$OUTDIR" \
+  ${END_YEAR_ARGS[@]+"${END_YEAR_ARGS[@]}"}
 
 echo "Regroupement terminé."
 
