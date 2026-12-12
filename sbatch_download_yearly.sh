@@ -28,6 +28,15 @@
 #   cette année en donnant le dossier de la chaîne ; les années déjà
 #   téléchargées sont sautées :
 #       sbatch sbatch_download_yearly.sh 2007 2025 <dossier de la chaîne>
+#
+#   2026-12-12 : si l'échec a eu lieu APRÈS la soumission de la requête Swissdox
+#   (le .out de l'année en question affiche une ligne "[Swissdox] queryId=...")
+#   la requête a continué de tourner côté serveur malgré le crash du job.
+#   Un 4e argument optionnel reprend cette requête déjà soumise au lieu d'en
+#   relancer une nouvelle (qui refait tourner l'API ~plusieurs heures pour rien) :
+#       sbatch sbatch_download_yearly.sh 2020 2025 <dossier de la chaîne> <QUERY_ID>
+#   Ce QUERY_ID ne vaut que pour l'année relancée ; les années suivantes de la
+#   chaîne soumettent chacune leur propre requête normalement.
 # ═══════════════════════════════════════════════════════════════════════════
 
 export OMP_NUM_THREADS=1
@@ -55,8 +64,9 @@ source .venv/bin/activate
 YEAR="${1:-}"
 END_YEAR="${2:-}"
 CHAIN_DIR="${3:-}"
+QUERY_ID="${4:-}"   # 2026-12-12: reprise d'une requête Swissdox déjà soumise (voir en-tête)
 if ! [[ "$YEAR" =~ ^[0-9]{4}$ && "$END_YEAR" =~ ^[0-9]{4}$ ]] || [ "$YEAR" -gt "$END_YEAR" ]; then
-    echo "[ERROR] Usage: sbatch sbatch_download_yearly.sh <ANNEE_DEBUT> <ANNEE_FIN> [DOSSIER_CHAINE]"
+    echo "[ERROR] Usage: sbatch sbatch_download_yearly.sh <ANNEE_DEBUT> <ANNEE_FIN> [DOSSIER_CHAINE] [QUERY_ID]"
     exit 1
 fi
 if [ -z "$CHAIN_DIR" ]; then
@@ -76,6 +86,11 @@ export TMPDIR="/scratch/mkaiser3/tmp_${SLURM_JOB_ID}"
 mkdir -p "${TMPDIR}"
 
 # ── Téléchargement de l'année (sauté si déjà fait) ──────────────────────────
+QUERY_ID_ARGS=()
+if [ -n "$QUERY_ID" ]; then
+    echo "[INFO] Reprise de la requête Swissdox existante pour ${YEAR}: ${QUERY_ID}"
+    QUERY_ID_ARGS=(--query-id "$QUERY_ID")
+fi
 if [ -f "${YEAR_DIR}/swissdox_articles_lead.parquet" ]; then
     echo "[INFO] ${YEAR} déjà téléchargée, on passe."
 else
@@ -85,7 +100,8 @@ else
       --end "${YEAR}-12-31" \
       --max-results 1000000 \
       --max-wait-hours 22 \
-      --outdir "${YEAR_DIR}"
+      --outdir "${YEAR_DIR}" \
+      ${QUERY_ID_ARGS[@]+"${QUERY_ID_ARGS[@]}"}
     echo "[INFO] ${YEAR} terminée → ${YEAR_DIR}"
 fi
 

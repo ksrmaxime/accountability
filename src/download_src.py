@@ -192,7 +192,18 @@ class SwissdoxClient:
                     r.raise_for_status()
                     return r
                 err = f"HTTP {r.status_code}"
-            except (requests.ConnectionError, requests.Timeout) as e:
+            except requests.exceptions.RequestException as e:
+                # 2026-12-12: élargi de (ConnectionError, Timeout) à toute
+                # RequestException transport (hors HTTPError, qui ne peut venir
+                # que du raise_for_status() ci-dessus et doit rester fatal).
+                # Vécu en prod : un ChunkedEncodingError/IncompleteRead (coupure
+                # réseau en plein milieu d'un poll /status ou d'un téléchargement,
+                # ex. job download_years 2026-12) n'était pas capturé par l'ancien
+                # tuple et faisait planter tout le job -> cassait la chaîne
+                # annuelle (sbatch_download_yearly.sh) après plusieurs années de
+                # calcul déjà faites.
+                if isinstance(e, requests.exceptions.HTTPError):
+                    raise
                 err = type(e).__name__
             if attempt == max_tries:
                 raise RuntimeError(f"Swissdox {what}: échec après {max_tries} essais ({err})")
