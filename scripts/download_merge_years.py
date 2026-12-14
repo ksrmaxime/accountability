@@ -17,6 +17,11 @@ chaîne (ex. 2000-2018) sans attendre les années encore bloquées côté Swissd
 (ex. 2019-2025), pour avancer la pipeline sur ce qui est déjà prêt. Une fois
 les années manquantes arrivées, relancer sans --end-year pour le regroupement
 complet (et relancer step2 → step7 sur le fichier complet).
+
+2026-12-14 : --start-year (optionnel, symétrique) permet à l'inverse de
+regrouper un SUFFIXE de la chaîne (ex. 2019-2025) -- pour traiter un second
+lot séparément de 2000-2018 (déjà lancé dans sa propre passe step2->step7)
+plutôt que de tout refondre et relancer depuis zéro sur 2000-2025.
 """
 from __future__ import annotations
 
@@ -66,6 +71,11 @@ def main() -> int:
                           "(incluse) au lieu de la fin de la chaîne (chain_info.txt) "
                           "-- reprise partielle quand des années plus tardives sont "
                           "bloquées côté Swissdox.")
+    ap.add_argument("--start-year", type=int, default=None,
+                     help="2026-12-14: regrouper seulement à partir de cette année "
+                          "(incluse) au lieu du début de la chaîne (chain_info.txt) "
+                          "-- pour traiter un lot ultérieur (ex. 2019-2025) "
+                          "séparément d'un lot déjà traité (ex. 2000-2018).")
     args = ap.parse_args()
 
     chain_dir, outdir = Path(args.chain_dir), Path(args.outdir)
@@ -74,8 +84,14 @@ def main() -> int:
         if args.end_year < start:
             print(f"[ERROR] --end-year {args.end_year} < année de début {start}", file=sys.stderr)
             return 1
-        print(f"[INFO] Regroupement partiel : {start}-{args.end_year} (chaîne complète prévue jusqu'à {end})")
         end = args.end_year
+    if args.start_year is not None:
+        if args.start_year > end:
+            print(f"[ERROR] --start-year {args.start_year} > année de fin {end}", file=sys.stderr)
+            return 1
+        start = args.start_year
+    if args.end_year is not None or args.start_year is not None:
+        print(f"[INFO] Regroupement partiel : {start}-{end}")
     years = list(range(start, end + 1))
     files = {y: chain_dir / f"year_{y}" / FILE for y in years}
     missing = [y for y, f in files.items() if not f.exists()]
