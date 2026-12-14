@@ -37,6 +37,19 @@
 #       sbatch sbatch_download_yearly.sh 2020 2025 <dossier de la chaîne> <QUERY_ID>
 #   Ce QUERY_ID ne vaut que pour l'année relancée ; les années suivantes de la
 #   chaîne soumettent chacune leur propre requête normalement.
+#
+#   2026-12-14 : un 5e argument optionnel NO_AUTO_MERGE="1" empêche le
+#   déclenchement automatique de sbatch_download_merge_years.sh (et donc de
+#   toute la suite step2->step7) une fois la dernière année téléchargée -- la
+#   chaîne télécharge jusqu'au bout puis s'arrête, pour que le regroupement et
+#   la suite soient lancés manuellement plus tard (ex. attendre qu'un autre
+#   lot, comme 2000-2018, ait fini sa propre passe step2->step7 avant de
+#   lancer celle de 2019-2025). Contrairement à QUERY_ID (4e argument,
+#   spécifique à une année), ce 5e argument SE PROPAGE à chaque année de la
+#   chaîne (le 4e argument transmis à l'année suivante est remis à vide) :
+#       sbatch sbatch_download_yearly.sh 2021 2025 <dossier de la chaîne> "" 1
+#   Une fois prêt, lancer le regroupement+suite manuellement :
+#       sbatch sbatch_download_merge_years.sh <dossier de la chaîne> ...
 # ═══════════════════════════════════════════════════════════════════════════
 
 export OMP_NUM_THREADS=1
@@ -65,8 +78,9 @@ YEAR="${1:-}"
 END_YEAR="${2:-}"
 CHAIN_DIR="${3:-}"
 QUERY_ID="${4:-}"   # 2026-12-12: reprise d'une requête Swissdox déjà soumise (voir en-tête)
+NO_AUTO_MERGE="${5:-}"   # 2026-12-14: "1" = ne pas enchaîner sur le regroupement/step2 (voir en-tête)
 if ! [[ "$YEAR" =~ ^[0-9]{4}$ && "$END_YEAR" =~ ^[0-9]{4}$ ]] || [ "$YEAR" -gt "$END_YEAR" ]; then
-    echo "[ERROR] Usage: sbatch sbatch_download_yearly.sh <ANNEE_DEBUT> <ANNEE_FIN> [DOSSIER_CHAINE] [QUERY_ID]"
+    echo "[ERROR] Usage: sbatch sbatch_download_yearly.sh <ANNEE_DEBUT> <ANNEE_FIN> [DOSSIER_CHAINE] [QUERY_ID] [NO_AUTO_MERGE]"
     exit 1
 fi
 if [ -z "$CHAIN_DIR" ]; then
@@ -110,7 +124,14 @@ fi
 if [ "$YEAR" -lt "$END_YEAR" ]; then
     NEXT=$((YEAR + 1))
     echo "[INFO] Soumission de l'année ${NEXT}…"
-    sbatch "${REPO_DIR}/sbatch_download_yearly.sh" "$NEXT" "$END_YEAR" "$CHAIN_DIR"
+    # QUERY_ID (4e arg) remis à vide : c'est specifique a CETTE annee, ne doit
+    # jamais etre reutilise pour l'annee suivante. NO_AUTO_MERGE (5e arg) est
+    # propage tel quel pour que le "ne pas enchainer" tienne jusqu'au bout.
+    sbatch "${REPO_DIR}/sbatch_download_yearly.sh" "$NEXT" "$END_YEAR" "$CHAIN_DIR" "" "$NO_AUTO_MERGE"
+elif [ "$NO_AUTO_MERGE" = "1" ]; then
+    echo "[INFO] Dernière année faite (${YEAR}). NO_AUTO_MERGE=1 -- pas d'enchaînement automatique."
+    echo "[INFO] Quand tu seras prêt, lance manuellement :"
+    echo "[INFO]   sbatch ${REPO_DIR}/sbatch_download_merge_years.sh ${CHAIN_DIR} ..."
 else
     echo "[INFO] Dernière année faite. Soumission du regroupement…"
     sbatch "${REPO_DIR}/sbatch_download_merge_years.sh" "$CHAIN_DIR"
