@@ -45,6 +45,13 @@ STATE_LINE_RE = re.compile(r"état:\s*(\{.*\})\s*$")
 QUERY_ID_LINE_RE = re.compile(r"\[Swissdox\] queryId=(\S+)")
 DATE_RANGE_RE = re.compile(r"from:\s*(\d{4})-\d\d-\d\d")
 YEAR_HEADER_RE = re.compile(r"=== Download annuel\s*:\s*(\d{4})")
+# 2026-12-14: le champ 'status'/'finishedOn' que Swissdox renvoie sur /status
+# a pu se montrer en retard de plusieurs heures sur l'etat reel (file d'attente
+# cote Swissdox) -- un job qui a VRAIMENT reussi peut donc avoir loggue
+# 'status': 'added'/'running' et 'finishedOn': None jusqu'a la toute derniere
+# ligne. Le signal fiable est que le script ait obtenu un downloadUrl, ce qui
+# produit TOUJOURS ces lignes (wait_for_download_url / scripts/download.py) :
+DOWNLOAD_OK_RE = re.compile(r"résultat prêt après|\[DONE\] Outputs:")
 
 
 def extract_year_from_yaml(yaml_text: str) -> str:
@@ -65,6 +72,12 @@ def parse_log_file(path: Path) -> list[dict]:
     if m:
         job_year_header = m.group(1)
 
+    download_ok = bool(DOWNLOAD_OK_RE.search(text))
+
+    # On prend la DERNIERE ligne d'etat du fichier, pas la 1ere : le statut
+    # evolue au fil du polling (added -> running -> ...), la derniere est la
+    # plus a jour avant que le job ne s'arrete (succes ou crash).
+    last_state = None
     for line in text.splitlines():
         m = STATE_LINE_RE.search(line)
         if not m:
@@ -73,18 +86,21 @@ def parse_log_file(path: Path) -> list[dict]:
             state = ast.literal_eval(m.group(1))
         except (ValueError, SyntaxError):
             continue
-        if not isinstance(state, dict) or "id" not in state:
-            continue
+        if isinstance(state, dict) and "id" in state:
+            last_state = state
+
+    if last_state is not None:
         return [{
-            "year_in_query": extract_year_from_yaml(state.get("yaml", "")),
+            "year_in_query": extract_year_from_yaml(last_state.get("yaml", "")),
             "year_job_header": job_year_header or "",
-            "name": state.get("name", ""),
-            "query_id": state.get("id", ""),
-            "status": state.get("status", ""),
-            "addedOn": state.get("addedOn", ""),
-            "startedOn": state.get("startedOn", ""),
-            "finishedOn": state.get("finishedOn", ""),
-            "error": state.get("error", ""),
+            "name": last_state.get("name", ""),
+            "query_id": last_state.get("id", ""),
+            "status": last_state.get("status", ""),
+            "download_ok": download_ok,
+            "addedOn": last_state.get("addedOn", ""),
+            "startedOn": last_state.get("startedOn", ""),
+            "finishedOn": last_state.get("finishedOn", ""),
+            "error": last_state.get("error", ""),
             "source_log": str(path),
         }]
 
@@ -99,6 +115,7 @@ def parse_log_file(path: Path) -> list[dict]:
             "name": "? (pas de poll reussi -- voir le log)",
             "query_id": m.group(1),
             "status": "?",
+            "download_ok": download_ok,
             "addedOn": "",
             "startedOn": "",
             "finishedOn": "",
@@ -138,7 +155,7 @@ def main() -> int:
 
     records.sort(key=lambda r: (r["year_in_query"], r["addedOn"]))
 
-    cols = ["year_in_query", "year_job_header", "name", "query_id", "status",
+    cols = ["year_in_query", "year_job_header", "name", "query_id", "status", "download_ok",
             "addedOn", "startedOn", "finishedOn", "error", "source_log"]
     widths = {c: max(len(c), max((len(str(r[c])) for r in records), default=0)) for c in cols[:-1]}
 
@@ -149,8 +166,14 @@ def main() -> int:
         print("  ".join(str(r[c]).ljust(widths[c]) for c in cols[:-1]) + "  " + r["source_log"])
 
     print(f"\n[INFO] {len(records)} requête(s) distincte(s) trouvée(s) dans {len(files)} fichier(s) de log.")
-    n_done = sum(1 for r in records if r["finishedOn"] not in (None, "", "None"))
-    print(f"[INFO] {n_done} ont un finishedOn renseigné (donc un résultat prêt/récupérable).")
+    n_done = sum(1 for r in records if r["download_ok"])
+    print(f"[INFO] {n_done} ont effectivement obtenu un downloadUrl (résultat déjà récupéré par ce job).")
+    n_stale = sum(1 for r in records if not r["download_ok"] and r["status"] not in ("?", "finished", "ready"))
+    if n_stale:
+        print(f"[INFO] {n_stale} montrent encore 'added'/'running' dans NOTRE dernier log -- "
+              "champ potentiellement en retard côté Swissdox (voir message). Vérifier sur la "
+              "plateforme Swissdox directement, ou si le job SLURM tourne encore (squeue) avant "
+              "de conclure qu'il faut une reprise manuelle.")
 
     if args.csv_out:
         with open(args.csv_out, "w", newline="") as fh:
