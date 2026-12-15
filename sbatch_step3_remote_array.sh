@@ -89,7 +89,14 @@ API_KEY_ENV=UNIL_LITELLM_API_KEY
 # infrastructure, je tenterais 4"). Ce chiffre est desormais la concurrency
 # PAR SESSION (= par tache d'array) ; le nombre de sessions actives en
 # parallele est controle separement par le throttle %K de --array plus haut.
-CONCURRENCY=${CONCURRENCY:-4}
+CONCURRENCY=${CONCURRENCY:-1}  # 2026-12-15: baisse de 4 a 1 (les 4 sessions %4 en
+# parallele ne changent pas) suite au retour direct du contact UNIL -- son message du
+# 2026-12-15 juge le concurrency=4 actuel "un peu trop agressif" pour l'infra partagee
+# (impact sur la reactivite des autres utilisateurs) et demande de passer a 1 pour le
+# prochain batch de traitement. Pas d'urgence de son cote, et sans effet sur un batch
+# deja soumis (SLURM fige le script au moment du sbatch, et le process Python en cours
+# a deja fixe sa taille de ThreadPoolExecutor au demarrage) -- ne s'applique qu'aux
+# prochaines soumissions sbatch.
 DISABLE_THINKING=${DISABLE_THINKING:-1}  # 2026-12-10: default flipped 0->1 -- the model default on this script is now qwen3.8-flash-next (a "thinking" model: WITHOUT this, chat_many returns content=None and logprob_many reads the reasoning instead of the real answer -- see src/client_remote.py's module docstring CAVEAT #3 and its 2026-12-07 changelog entry). Override to 0 only if this script is ever pointed at a non-thinking model.
 
 # NUM_TASKS doit correspondre au nombre de taches dans --array (ici 8 = 0-7).

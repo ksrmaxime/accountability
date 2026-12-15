@@ -99,7 +99,14 @@ MODEL_PATH=${2:-"qwen3.8-flash-next"}  # 2026-12-10: was Apertus-v1.5-70B (stale
 BACKEND=litellm
 API_BASE=${API_BASE:-"https://litellm.dcsr.unil.ch/v1"}
 API_KEY_ENV=UNIL_LITELLM_API_KEY
-CONCURRENCY=${CONCURRENCY:-4}  # 2026-12-08: lowered from 16 to 4 per UNIL's direct feedback (see sbatch_step3_remote_test.sh's comment for the full context)
+CONCURRENCY=${CONCURRENCY:-1}  # 2026-12-15: baisse de 4 a 1 (les 4 sessions %4 en
+# parallele ne changent pas) suite au retour direct du contact UNIL -- son message du
+# 2026-12-15 juge le concurrency=4 actuel "un peu trop agressif" pour l'infra partagee
+# (impact sur la reactivite des autres utilisateurs) et demande de passer a 1 pour le
+# prochain batch de traitement. Pas d'urgence de son cote, et sans effet sur un batch
+# deja soumis (SLURM fige le script au moment du sbatch, et le process Python en cours
+# a deja fixe sa taille de ThreadPoolExecutor au demarrage) -- ne s'applique qu'aux
+# prochaines soumissions sbatch.
 DISABLE_THINKING=${DISABLE_THINKING:-1}  # 2026-12-10: default flipped 0->1 -- the model default on this script is now qwen3.8-flash-next (a "thinking" model: WITHOUT this, chat_many returns content=None and logprob_many reads the reasoning instead of the real answer -- see src/client_remote.py's module docstring CAVEAT #3 and its 2026-12-07 changelog entry). Override to 0 only if this script is ever pointed at a non-thinking model.
 NUM_TASKS=${NUM_TASKS:-16}   # 2026-12-10: 16 (was 8) -- doit correspondre au --array passe a sbatch (0-15 = 16
                             # taches) -- voir sbatch_step3_remote_array.sh pour
